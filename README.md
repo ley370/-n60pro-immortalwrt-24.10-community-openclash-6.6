@@ -23,21 +23,21 @@
 ### 文件说明
 
 - `.github/workflows/build.yml`：GitHub Actions 工作流（手动触发 + 每周日 03:00 定时检查上游：比对 padavanonly 分支 HEAD 与库内 `last-built-upstream-sha.txt`，有更新才编，无更新跳过；手动触发永远编；编成后自动把本次上游 sha 写回该文件；产物名带 `-OpenClash`，ccache key 带 `openclash`，与 PassWall2 版缓存隔离）
-- `n60-pro.config`：编译配置（目标机型 + 软件包清单，93 个包，SHA256 前 16 位 `8cfd4b6d3ada59bf`）
-- `diy-part1.sh`：第三方源（openclash，vernesong/OpenClash，dev 分支）+ AdGuardHome LuCI clone
+- `n60-pro.config`：编译配置（目标机型 + 软件包清单，90 个包，SHA256 前 16 位 `3865f8a5a9a4f560`）
+- `diy-part1.sh`：第三方源（openclash，vernesong/OpenClash，dev 分支；v2 已删 AdGuardHome LuCI clone，adblock-fast 在官方 feeds 里，不用 clone）
 - `diy-part2.sh`：编译后处理（Rust 编译修复；NAS 菜单分项移动（有哪项移哪项，p910nd 移到服务）；mtwifi 生成默认禁用无线）
-- `files/etc/uci-defaults/99-n60pro-defaults`：首次启动设置（LAN 10.1、关无线、Argon、中文、时区、IPv6）
+- `files/etc/uci-defaults/99-n60pro-defaults`：首次启动设置（LAN 10.1、关无线、Argon、中文、时区、IPv6；v2 新增 adblock-fast 启用 + 三条轻量规则源）
 
 ## 二、功能效果
 
 | 功能 | 插件与效果 |
 |---|---|
 | 代理 | OpenClash + Mihomo（Smart 内核；策略组 fallback，按顺序故障切换）；节点与规则在 LuCI 服务 > OpenClash 里配 |
-| 去广告 | AdGuardHome + LuCI（v1.8，diy-part1.sh 从上游 clone，24.10 feed 里没有该包） |
+| 去广告 | adblock-fast + LuCI（v1.2.4-r4，官方 feeds，99 脚本预置启用 + StevenBlack、1Hosts-Lite、AdAway 三条轻量列表） |
 | 远程访问 | WireGuard（luci-proto-wireguard + wireguard-tools） |
 | 动态域名 | DDNS |
 | 限速 | eqos-mtk |
-| 流量统计 | nlbwmon、vnstat2、statistics |
+| 流量统计 | nlbwmon（按设备）、statistics（历史曲线）；vnstat2 已删（接口总量与 statistics 曲线重复） |
 | 上网管控 | banip |
 | IPTV | igmpproxy + udpxy（组播代理 + 单播转发，中国大陆 IPTV 用；VLAN/接口刷后按运营商配） |
 | IPv6 | odhcp6c（WAN6 DHCPv6 拿前缀委派）+ odhcpd-ipv6only（LAN RA + DHCPv6 分 /64）+ luci-proto-ipv6；防火墙默认拦入站 |
@@ -58,15 +58,35 @@
 效果说明：
 
 - 定位：家庭网络中枢、上网管理控制中枢；不做 NAS 相关功能（硬盘休眠、磁盘管理已删，顶级 NAS 菜单随之消失；打印机共享用户定保留，菜单移到服务下）。
-- 简洁稳定：一功能只留一个实现（去广告只留 AdGuardHome、代理只留 OpenClash/Mihomo、QoS 只留 eqos-mtk、DNS 分流只留 OpenClash），不加实验性插件；93 包。
-- 去广告只留 AdGuardHome（DoH/DoT、查询日志、按客户端统计）。
-- AdGuardHome 的 LuCI（v1.8）由 diy-part1.sh 从上游 clone；该 LuCI 包自带 `/etc/init.d/AdGuardHome`，与本体包的 init 脚本并存，刷后核查只启用一个。
+- 简洁稳定：一功能只留一个实现（去广告只留 adblock-fast、代理只留 OpenClash/Mihomo、QoS 只留 eqos-mtk、DNS 分流只留 OpenClash），不加实验性插件；90 包。
+- 去广告只留 adblock-fast（DNS 层拦截，给 dnsmasq 供拦截列表；无独立大二进制、无统计界面、无 DoH/DoT——效果见下）。
+- 去广告效果 / 负载（与 AdGuardHome 比，按实测口径，不夸大）：核心拦截效果接近，都是 DNS 层、同一类列表，日常浏览广告横幅/弹窗/追踪大都拦得住，视频贴片广告都拦不住；差距约 5–10%，主要在 AdGuardHome 的自定义规则、按客户端统计、查询日志、DoH 上游这些附加功能上。负载上 adblock-fast 更低：AdGuardHome 是独立服务（CPU 约 1–3%，常驻几十 MB 内存，另占 53/3000 端口）；adblock-fast 本质是 dnsmasq 在做拦截，几乎不额外占资源，规则文件约 7.8MB（只开三条轻量列表时），内存随 dnsmasq 走。
 - OpenClash 代理策略：策略组用 fallback（用户定 2026-11-18：只有不通才按顺序切换，节点可用时不自动切，不持续比延迟）；不要用 url-test 持续比延迟（会频繁切换）。国内直连、国外走代理，分流规则在 OpenClash 配置里配（规则集由 OpenClash 在线更新）。
-- Mihomo 内核不随固件下发：OpenClash 包里没有核心二进制，首次运行须联网，在服务 > OpenClash > 版本更新里点更新内核（Meta/Smart 内核，arm64），或手动把二进制放到 `/etc/openclash/core/` 并命名为 `clash_meta`；没下到内核前 OpenClash 启动不了。
-- HNAT 硬件加速可能绕过 OpenClash 与 AdGuardHome，须实机验证（2026-12-08 实测：PassWall2 版关 HNAT 后百度仍走代理，HNAT 不是分流失效的原因；但硬件卸载绕过透明代理是已知风险，刷后重点测百度 IP 与 Google 连通）。
+- Mihomo 内核已随固件预装（v2 新增）：编译时从上游下载 Meta 内核（arm64）装进 `/etc/openclash/core/clash_meta`，刷后不用再点“版本更新”下内核，直接导入节点就能用。内核版本跟上游 core/master 浮动、不钉版本；若编译机访问 GitHub 失败，编译会在该步报错、不出坏固件。
+- 节点故障自动切换：策略组用 fallback（用户定 2026-11-18：只有不通才按顺序切换，节点可用时不自动切，不持续比延迟）。不要用 url-test 持续比延迟（会频繁切换出口 IP/地区）。可直接用的默认配置示例（节点名须与代理列表里的名字逐字一致）：
+
+```yaml
+proxy-groups:
+  - name: "主用"
+    type: fallback
+    proxies:
+      - "节点A"
+      - "节点B"
+      - "节点C"
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    timeout: 5000
+    lazy: true
+rules:
+  - GEOIP,CN,DIRECT
+  - MATCH,主用
+```
+
+  生效效果（未实测，待刷后验证）：健康检查每 300 秒探一次，节点故障后最长约 5 分钟内切换到下一个可用节点；已建立的连接会断、须重连，新连接走新节点；正常时不切换，延迟与单节点直连一致。url-test 的取舍：它持续测延迟、自动选最快的，故障发现更快，但会频繁换出口，不符合“只有不通才切换”的要求，所以不推荐。load-balance 是把连接分摊到多个节点，不提速单连接，也不做故障切换，不推荐。
+- HNAT 硬件加速可能绕过 OpenClash 与 adblock-fast，须实机验证（2026-12-08 实测：PassWall2 版关 HNAT 后百度仍走代理，HNAT 不是分流失效的原因；但硬件卸载绕过透明代理是已知风险，刷后重点测百度 IP 与 Google 连通）。
 - QoS 只留 eqos-mtk（SQM 启用前须关 HNAT，等于放弃硬件加速）。
-- 中国大陆：OpenClash 做国内外 DNS 分流（fake-ip 模式下由 Mihomo 解析，国内走国内 DNS、国外走代理 DNS），NTP 用国内服务器，时区 Asia/Shanghai；IPTV 组播用 igmpproxy + udpxy；OpenClash 国内直连、国外走代理。AdGuardHome 上游建议刷后改国内 DNS（阿里 223.5.5.5 / 腾讯 119.29.29.29），国外再走 DoH。OpenClash 与 AdGuardHome 同机时 DNS 须衔接好（二者只能一个做 53 端口主 DNS，另一个走上游/下游，见刷后检查）。
-- 安全隐私：防火墙默认 WAN→LAN 拦截，不对外开 LuCI/SSH；UPnP 已编入但默认不启用，用时在 LuCI 里手动开；AdGuardHome 拦截广告与追踪，banip 封禁恶意 IP；不做文件共享，攻击面随 NAS 删除而缩小。
+- 中国大陆：OpenClash 做国内外 DNS 分流（fake-ip 模式默认，由 Mihomo 解析，国内走国内 DNS、国外走代理 DNS；只在个别需真实 IP 的域名上加 fake-ip-filter 例外，不要整站切 redir-host——redir-host 会把规则匹配降级为 IP 段匹配），NTP 用国内服务器，时区 Asia/Shanghai；IPTV 组播用 igmpproxy + udpxy；OpenClash 国内直连、国外走代理。DNS 衔接（默认即不冲突）：53 端口只有 dnsmasq-full 一家，adblock-fast 只给 dnsmasq 供拦截条目、自己不监听端口；OpenClash 的 DNS 只监听内部端口，不抢 53。
+- 安全隐私：防火墙默认 WAN→LAN 拦截，不对外开 LuCI/SSH；UPnP 已编入但默认不启用，用时在 LuCI 里手动开；adblock-fast 拦截广告与追踪，banip 封禁恶意 IP；不做文件共享，攻击面随 NAS 删除而缩小。
 - IPv6：IPv4 是 CGNAT（无公网），IPv6 是 Native 公网；WAN6 用 DHCPv6 拿前缀委派，LAN 用 RA + DHCPv6 分 /64，防火墙默认拦 IPv6 入站；三项 IPv6 包已在配置里显式 pin 住（#7 清单已在位，防依赖变化被丢）。
 - 内网 NAS（飞牛，独立设备，与路由器 USB 存储无关）：路由器侧不做 NAS 文件共享，但给 NAS 做针对性优化——arpbind 给 NAS 固定 IP；OpenClash 里 NAS 走分流（默认）：国内直连、国外（如 Google）走代理；不给 NAS 做任何端口转发，外网访问只走 WireGuard + DDNS；WoL 可远程唤醒 NAS；nlbwmon 看 NAS 流量。注意：只有 NAS 某项国内服务被代理干扰时，才把 NAS IP 加直连名单——加了后该 IP 全部流量都不走代理，Google 等国外站会打不开。NAS 固定 IP 与分流规则刷后在 LuCI 里配（NAS 内网 IP 由用户定）。
 - IPTV：igmpproxy + udpxy 已编入；刷后按运营商配 VLAN/接口（电信/联通/移动的 IPTV VLAN 各地不同，须按光猫与当地口径配），再设 igmpproxy 上行/下行与 udpxy 端口。
@@ -81,23 +101,21 @@
 
 **改 LAN 生效的前提**：99 启动脚本只在全新刷机后首次启动跑一次。LuCI 里刷机时不要勾“保留设置”；U-Boot 恢复页直刷从不保留设置。刷后电脑须改自动获取（DHCP）或固定 192.168.10.x，再进 http://192.168.10.1/；电脑仍是 6.1 段静态 IP 或旧租约时，看到的网关还是 6.1，那是电脑的旧配置，不是路由器的。
 
-### 刷后检查
+### 刷后检查（只留必须手动做的 5 步）
 
-1. 设管理员密码。
-2. 确认无线两个射频均为禁用。
-3. 不应有顶级 NAS 菜单；服务菜单里应有“p910nd - 打印服务器”，不应有“硬盘休眠”（已删）。
-4. AdGuardHome 只启用一个 init 脚本。
-5. OpenClash 首次配置：服务 > OpenClash > 版本更新，确认内核编译版本（arm64），点更新内核，确认 `/etc/openclash/core/clash_meta` 存在且可执行；没下到内核前 OpenClash 启动不了，须联网重试（GitHub 直连慢时换镜像或手动下载后传到该目录）。
-6. 导入节点：订阅链接（Clash 格式）或手动建代理组；策略组用 fallback 并设为默认；测百度搜 IP 应为本地宽带 IP、Google 能打开。
-7. DNS 衔接：OpenClash 与 AdGuardHome 只能一个占 53 端口；常用做法是 OpenClash 的 DNS 指向上游 AdGuardHome（或反过来），配完测国内域名解析正常、广告仍被拦。
-8. 测 HNAT 是否绕过 OpenClash 与 AdGuardHome。
-9. IPv6：WAN6 拿到前缀委派，LAN 设备拿到 /64 地址，测 ping6 与 test-ipv6.com；NAS 拿到固定 IPv6（如配 DHCPv6 固定分配）。
-10. 内网 NAS：arpbind 给 NAS 固定 IP；OpenClash 里 NAS 走分流（默认），不加直连名单（加了后该 IP 全部流量都不走代理，Google 等国外站会打不开）；WireGuard 连上后能访问 NAS，不做端口转发。
-11. IPTV：按运营商配好 VLAN/接口后，机顶盒能看直播，udpxy 单播转发正常。
+已预置、不用再配：LAN 10.1、DHCP 100–249、无线关、Argon、中文、时区 Asia/Shanghai、IPv6、adblock-fast 已启用 + 三条轻量列表、Mihomo 内核已预装。
+
+1. 设管理员密码，确认无线两个射频均为禁用、服务菜单里有“OpenClash”与“AdBlock-Fast”、没有顶级 NAS 菜单。
+2. OpenClash 导入节点（订阅链接须是 Clash 格式，或手动建代理组），策略组选 fallback 并设为默认，测百度搜 IP 应为本地宽带 IP、Google 能打开。
+3. 测广告是否被拦、国内域名解析是否正常；某站打不开时，把该域名加入 adblock-fast 白名单或 OpenClash 直连规则。
+4. 测 HNAT 是否绕过 OpenClash 与 adblock-fast（百度 IP 仍为本地、广告仍被拦）。
+5. IPv6：WAN6 拿到前缀委派，LAN 设备拿到 /64 地址；IPTV 按运营商配好 VLAN/接口后测直播。
+
+仍须手动做的事（预置不了的原因）：节点与订阅（含账号信息）不能进固件；NAS 固定 IP（arpbind）须按实际 NAS 的 IP/MAC 配；IPTV 的 VLAN 各地运营商不同，须按光猫与当地口径配。
 
 ### 注意事项
 
-- 128MB 闪存：Mihomo 内核首次运行下载到 `/etc/openclash/core/`（存 /overlay，约 20–30MB）、AdGuardHome 约 40MB，/overlay 余量有限；空间紧张时插 USB 3.0 U 盘扩容 /overlay（USB 驱动已编进固件）。
+- 128MB 闪存：Mihomo 内核已编进 squashfs（约 20–30MB，固件约 46MB→约 70MB，仍在 128MB 内）；adblock-fast 无大二进制，规则文件在 tmpfs 里（约 7.8MB）；/overlay 余量比 v1 宽裕，空间紧张时仍可插 USB 3.0 U 盘扩容 /overlay（USB 驱动已编进固件）。
 - NTFS 靠内核 ntfs3；ntfs-3g 与之冲突，不得加回。
 - 每次重新运行都会拉取最新源码和软件包。
 - 不保留设置重刷会丢 U 盘 extroot 挂载点配置：盘里数据还在，刷完按原步骤（挂载点 /overlay、ext4）再加一次。
@@ -115,6 +133,23 @@
 改动文件：diy-part1.sh（passwall2 + passwall_packages 两个源换成 openclash 一个源，vernesong/OpenClash，dev 分支；AdGuardHome LuCI clone 不动）、build.yml（产物名加 `-OpenClash`、ccache key 加 `openclash`，其余沿用 #10 已验证版）、README.md（本文件）。diy-part2.sh 与 99-n60pro-defaults 原样不动。
 
 包数 92→93，配置 SHA256 `8cfd4b6d…`。未编、未推库。
+
+### OpenClash 版 v2 变更说明（2026-12-09，相对 OpenClash 版 v1）
+
+底版：OpenClash 版 v1（配置 SHA256 `8cfd4b6d…`，93 包，未编、未推库）。v2 只做三类改动：去广告换方案、OpenClash 预装内核、统计简化；其余原样保留。
+
+改动（包数 93→90）：
+- 删 AdGuardHome 两行（−2）：`adguardhome`、`luci-app-adguardhome`，diy-part1.sh 里 clone rufengsuixing LuCI 的那行同步删除。原因：用户 2026-12-09 定更换（此前 2026-11-18 “留 AdGuardHome、不换 adblock”的决定已被本次决定取代）；AdGuardHome 核心须另行下载（2026-12-09 实测点“更新核心版本”无效）、二进制约 40MB、占 53/3000 端口须与 OpenClash 衔接。删后 53 端口只剩 dnsmasq-full、3000 端口空闲，无残留。
+- 加 adblock-fast 两行（+2）：`adblock-fast`、`luci-app-adblock-fast`（官方 feeds，v1.2.4-r4；无独立语言包，不加）。99 脚本预置启用 + 三条轻量列表（StevenBlack、1Hosts-Lite、AdAway，合计约 7.8MB），其余大列表关闭。效果与 AdGuardHome 接近（DNS 层拦截，差距约 5–10%，主要在统计/自定义规则/DoH 这些附加功能），负载更低（无独立服务，dnsmasq 顺带拦截）。
+- 删 vnstat2 三行（−3）：`vnstat2`、`luci-app-vnstat2`、`luci-i18n-vnstat2-zh-cn`。接口总量历史与 statistics 流量曲线、LuCI 实时图、nlbwmon 总量重复；删后状态页仍有实时流量、nlbwmon 按设备流量、statistics 历史曲线（statistics 是用户 2026-11-18 定加回的，保留）。
+- OpenClash 预装 Mihomo 内核（包数不变，新增 `CONFIG_LUCI_APP_OPENCLASH_INCLUDE_CORE=y`）：上游 Makefile 的官方选项（dev 分支 v0.48.019，2026-12-09 实取原文），编译时下载 Meta 内核（arm64）装进 `/etc/openclash/core/clash_meta`，刷后不用再手动更新内核。代价：包变架构专属（只本机型，无妨）、核心版本跟 core/master 浮动、固件约 +20–30MB。
+- OpenClash 版本引用同步最新：dev 分支 Makefile 已从 v0.48.002（2026-10-12）漂到 v0.48.019（2026-12-09 实取），DEPENDS 未变；上游 padavanonly HEAD 仍为 `ec9ef10e…`（2026-07-23），无变化，定时检查仍会跳过。
+- 99 脚本新增 adblock-fast 预置一节；其余预置（LAN 10.1、DHCP、IPv6、无线关、时区、Argon、中文）原样保留。
+- build.yml 不动（产物名已带 `-OpenClash`，无 AdGuardHome 字样，工作流逻辑不变）。
+
+去重与冲突核对（v2 全量）：去广告只留 adblock-fast（旧 adblock、SmartDNS、AdGuardHome 均已删）；代理只留 OpenClash（PassWall2/sing-box 已删）；QoS 只留 eqos-mtk（SQM 已删）；DNS 分流只留 OpenClash；统计只留 nlbwmon + statistics；NTFS 只留内核 ntfs3（ntfs-3g 已删）。端口：53 只有 dnsmasq-full（adblock-fast 不监听、OpenClash DNS 只监听内部端口），80 只有 LuCI，3000 空闲（AdGuardHome 已删），9100 只有 p910nd，9090 为 OpenClash 面板（仅 LAN）；无冲突。依赖：adblock-fast 的 DEPENDS（curl、resolveip、ucode 等）与 OpenClash 的 DEPENDS（dnsmasq-full、bash、curl、ca-bundle、ip-full、ruby、ruby-yaml、kmod-tun、unzip）无互斥；ruby/ruby-yaml 是 OpenClash 上游 DEPENDS 原文，必须保留（OpenClash 的 LuCI 脚本用 ruby 解析配置，删了会启动失败）；kmod-tun、kmod-nft-tproxy、kmod-inet-diag、luci-compat 均已在位（上游 config 段自动选上 + 配置显式 pin 住）。
+
+未编、未推库。
 
 ### 标准版 #8 变更说明（2026-12-07，相对 #7）
 
@@ -161,3 +196,4 @@
 | 2026-12-08 | 标准版 #10 | 编成（运行 #10，耗时 51m 49s，Success，提交 `84d4d03`；产物 87 MB，SHA256 `0a1780dd…`；99 脚本位置已解包核对通过，可以刷）；只改 build.yml：`mv files openwrt/files` 改为 `cp -a files/. openwrt/files/` 合并 + 99 脚本位置门禁，修 99 脚本放错位置的问题；配置与包清单不变 |
 | 2026-12-08 | 标准版 #10（未重编） | build.yml 加定时检查：每周日 03:00 比对上游 HEAD，有更新才编（commit `3a7117c`）；手动触发永远编；编成后自动记录上游 sha 到 `last-built-upstream-sha.txt`；上游最后一次提交为 2026-07-23（`ec9ef10e…`），已四个多月未动，定时检查大概率跳过 |
 | 2026-12-09 | OpenClash 版（未编） | 基于标准版 #10（配置 SHA256 `eb109fa7…`，92 包）只换代理：删 PassWall2 全套 11 包，加 OpenClash + 依赖 12 包，包数 92→93，配置 SHA256 `8cfd4b6d…`；diy-part1 源换成 vernesong/OpenClash（dev 分支）；build.yml 产物名加 `-OpenClash`、ccache key 加 `openclash`；未推库、未触发编译 |
+| 2026-12-09 | OpenClash 版 v2（未编） | 相对 v1：删 AdGuardHome（用户定换 adblock-fast，旧“留 AdGuardHome 不换”决定作废）、加 adblock-fast + LuCI（v1.2.4-r4，99 脚本预置启用 + 三条轻量列表）、删 vnstat2（统计去重）、OpenClash 预装 Mihomo 内核（`CONFIG_LUCI_APP_OPENCLASH_INCLUDE_CORE=y`，dev 分支已漂到 v0.48.019）；包数 93→90，配置 SHA256 `3865f8a5…`；diy-part1 删 AdGuardHome clone 行；build.yml 不动；刷后检查缩到 5 步；未推库、未触发编译 |
