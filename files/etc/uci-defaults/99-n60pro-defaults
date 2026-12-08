@@ -1,0 +1,71 @@
+#!/bin/sh
+# 99-n60pro-defaults - first-boot settings for the N60 Pro custom build
+# Runs once on first boot, then deletes itself.
+#
+# v4: use `uci -q` (quiet) so a single failing line cannot abort the script
+# or block its deletion (a uci-defaults script that exits non-zero may be
+# kept and re-run on every boot, overwriting manual changes). The script
+# always ends with `exit 0`.
+
+# 2026-12-07: default LAN 192.168.10.1/24 (DECIDED 2026-12-07 user: IP改10.1;
+# overrides 2026-11-18 keep-6.1 decision. AP (Xiaomi BE6500) fixed 192.168.10.2 -- not set here.
+# 2026-12-07 21:57 用户反馈：刷 #8 后网关仍是 6.1，未变成 10.1。核查：build.yml 的
+# "Load custom configuration" 步确有 "[ -e files ] && mv files openwrt/files"，本脚本
+# 在镜像里；脚本本身写法也正确。未变成 10.1 最可能的原因：① 刷机时勾了“保留设置”，
+# 旧的 /etc/config/network（6.1）被恢复；② 电脑仍是 6.1 段静态 IP 或旧 DHCP 租约，
+# 看到的网关是电脑自己的旧配置，不是路由器的。加固：DHCP 范围显式写死，并写 logger，
+# 刷后可在系统日志里核对本脚本是否跑过（搜 n60pro-defaults）。
+# 本脚本只在全新刷机后首次启动跑一次，跑完自删；已在运行的路由器不会被它改 IP。
+# 要让它生效，须不保留设置刷机（U-Boot 恢复页直刷从不保留设置，最稳）；刷后电脑
+# 须改自动获取（DHCP）或固定 192.168.10.x，否则电脑仍走旧网关 6.1，连不上 10.1。
+uci -q set network.lan.ipaddr='192.168.10.1'
+uci -q set network.lan.netmask='255.255.255.0'
+uci -q set dhcp.lan.start='100'
+uci -q set dhcp.lan.limit='150'
+uci -q set dhcp.lan.leasetime='12h'
+uci -q commit network
+uci -q commit dhcp
+logger -t n60pro-defaults "LAN set to 192.168.10.1/24, DHCP 192.168.10.100-249"
+
+# IPv6（2026-12-07 用户定：需要使用 IPv6，优化）。
+# 组网：光猫桥接、N60 PPPoE 拨号，IPv4 是 CGNAT（100.64/10，无公网），IPv6 是
+# Native 公网。WAN6 用 DHCPv6 向运营商要前缀委派（PD），LAN 用 RA + DHCPv6 分 /64。
+# 以下全用 uci -q，某行失败静默跳过，不影响脚本 exit 0（见文件头 v4 说明）。
+# 注意：wan6 节区是默认底包建的，若不存在则这几行静默跳过，不报错。
+uci -q set network.wan6.proto='dhcpv6'
+uci -q set network.wan6.reqprefix='auto'
+uci -q set network.lan.ip6assign='64'
+uci -q commit network
+uci -q set dhcp.lan.ra='server'
+uci -q set dhcp.lan.dhcpv6='server'
+uci -q set dhcp.lan.ra_management='1'
+uci -q commit dhcp
+
+# Disable wireless by default (wired main router; AP is a separate Xiaomi BE6500)
+# 2026-11-18 修正：wifi-device 节区名不是 radio0/radio1，而是 l1util 给的
+# MT7986_1_1 / MT7986_1_2（见 padavanonly 源码 package/mtk/applications/mtwifi-cfg/files/mtwifi.sh
+# 的 detect_mtwifi()）；旧的 radio0/radio1 写法 uci set 静默失败，无线一直开着。
+# 改成遍历全部 wifi-device 节区关掉，不依赖具体名字。
+for _sec in $(uci -q show wireless 2>/dev/null | sed -n 's/^wireless\.\([^.=]*\)=wifi-device/\1/p'); do
+  uci -q set wireless."$_sec".disabled='1'
+done
+uci -q commit wireless
+
+# Timezone + NTP (2026-11-16, borrowed from coolsnowwolf/lede zzz-default-settings):
+# default is UTC; set Asia/Shanghai and domestic NTP so logs/schedules are local time.
+uci -q set system.@system[0].timezone='CST-8'
+uci -q set system.@system[0].zonename='Asia/Shanghai'
+uci -q delete system.ntp.server
+uci -q add_list system.ntp.server='ntp1.aliyun.com'
+uci -q add_list system.ntp.server='ntp.tencent.com'
+uci -q add_list system.ntp.server='ntp.ntsc.ac.cn'
+uci -q add_list system.ntp.server='time.apple.com'
+uci -q commit system
+
+# Default LuCI theme: Argon
+uci -q set luci.main.mediaurlbase='/luci-static/argon'
+# Default LuCI language: Simplified Chinese
+uci -q set luci.main.lang='zh_cn'
+uci -q commit luci
+
+exit 0
