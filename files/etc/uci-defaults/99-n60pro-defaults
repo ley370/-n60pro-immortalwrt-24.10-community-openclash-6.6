@@ -68,4 +68,29 @@ uci -q set luci.main.mediaurlbase='/luci-static/argon'
 uci -q set luci.main.lang='zh_cn'
 uci -q commit luci
 
+# adblock-fast: enable with light lists only (v2, 2026-12-09)
+# 上游默认（openwrt/packages openwrt-24.10，files/etc/config/adblock-fast 原文）：
+# enabled '0'，dns 'dnsmasq.servers'，force_dns '1'，全部 file_url 列表 enabled '0'。
+# 不预置启用等于白装，所以这里启用并只开三条轻量列表；其余大列表保持关闭。
+# 三条列表体积（上游默认配置里的 size 字段）：StevenBlack 约 4.8MB、1Hosts-Lite 约 2.8MB、
+# AdAway 约 0.24MB，合计约 7.8MB 规则文件；Hagezi-Pro（约 3.5MB）、OISD-Big（约 6.2MB）、
+# AdguardTeam CNAME Trackers（约 6.2MB）等大列表不开——上游文档与论坛实测都指出，
+# 全开默认列表会让 dnsmasq 内存上百 MB，512MB 路由器没必要。
+# file_url 是匿名节区，用下标遍历、按 name 匹配，不依赖上游列表顺序。
+# 注意：列表须联网下载（jsdelivr/pages.dev 等直连）；首次启动 WAN 未通时下载失败只记日志，
+# 服务不崩溃，WAN 通后在 LuCI 服务 > AdBlock-Fast 里点“刷新”即可。
+_i=0
+while [ $_i -lt 32 ]; do
+  _name=$(uci -q get adblock-fast.@file_url[$_i].name 2>/dev/null)
+  [ -z "$_name" ] && break
+  case "$_name" in
+    'StevenBlack - Unified hosts'|'1Hosts - Lite'|'AdAway - Hosts')
+      uci -q set adblock-fast.@file_url[$_i].enabled='1' ;;
+  esac
+  _i=$(( _i + 1 ))
+done
+uci -q set adblock-fast.config.enabled='1'
+uci -q commit adblock-fast
+logger -t n60pro-defaults "adblock-fast enabled (StevenBlack + 1Hosts-Lite + AdAway)"
+
 exit 0
