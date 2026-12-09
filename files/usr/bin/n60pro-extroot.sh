@@ -8,7 +8,11 @@
 #   1. Guard: /dev/sda1 must exist and be ext4 (NTFS/exFAT/FAT32 will NOT work
 #      as /overlay - format it to ext4 first, e.g. mkfs.ext4 /dev/sda1).
 #   2. Guard: if /overlay is already /dev/sda1, exit 0 - nothing to do.
-#   3. Mount /dev/sda1 at /mnt/sda1 (if not already mounted there).
+#   3. Mount /dev/sda1 at /mnt/sda1 (if not already mounted there - checked
+#      via /proc/mounts, NOT the mountpoint command: this firmware has no
+#      mountpoint applet (busybox did not build it in), so mountpoint -q
+#      always fails and the script would try to mount an already-mounted
+#      disk and die with "Resource busy" (run #4, 2026-12-09).
 #   4. If /mnt/sda1 holds a previous overlay copy (it has etc/config/network),
 #      clear it first - a stale copy from a previous flash (e.g. PassWall2
 #      config on a freshly flashed OpenClash build) must NOT survive, or its
@@ -18,7 +22,10 @@
 #   5. Copy the current /overlay onto the USB stick (tar, preserving perms).
 #   6. Verify the copy (key files present + size within 5% of the source).
 #   7. Add the fstab mount entry /dev/sda1 -> /overlay (ext4, enabled),
-#      unless it is already there.
+#      unless it is already there; first disable any old fstab entry that
+#      mounts the same device elsewhere (e.g. /mnt/sda1, preserved from the
+#      previous build by keep-settings) - otherwise it wins the race on
+#      reboot and the /overlay mount silently never happens.
 #   8. Reboot. After reboot, `df -h` must show /overlay on /dev/sda1
 #      (about 54 GiB free on a 64 GB stick); only then is extroot live.
 #
@@ -61,8 +68,11 @@ fi
 FSTYPE="$(blkid -s TYPE -o value "$DEV" 2>/dev/null || true)"
 [ "$FSTYPE" = "ext4" ] || die "$DEV is '$FSTYPE', not ext4 - format it first: mkfs.ext4 $DEV (all data on the stick will be lost)"
 
-# Mount the stick if needed.
-if ! mountpoint -q "$MOUNT" 2>/dev/null; then
+# Mount the stick if needed. Do NOT use `mountpoint -q`: this firmware has
+# no mountpoint applet (verified in run #4 rootfs, 2026-12-09), so it always
+# fails and the script would try to re-mount an already-mounted disk and
+# die with "Resource busy". /proc/mounts exists on every OpenWrt.
+if ! grep -qs "[[:space:]]$MOUNT[[:space:]]" /proc/mounts; then
   mkdir -p "$MOUNT"
   mount -t ext4 "$DEV" "$MOUNT" || die "cannot mount $DEV on $MOUNT"
 fi
@@ -99,6 +109,22 @@ if [ "$DST_KB" -lt "$LOW" ] || [ "$DST_KB" -gt "$HIGH" ]; then
   die "copy verification failed: source ${SRC_KB}K, copy ${DST_KB}K (expected ${LOW}-${HIGH}K)"
 fi
 log "copy verified: ${SRC_KB}K -> ${DST_KB}K"
+
+# BEGIN fstab-conflict-guard
+# Conflict guard: keep-settings preserves the old build's fstab, which often
+# mounts this same device at /mnt/sda1 (as storage). If that entry stays
+# enabled it wins the race on reboot and the /overlay mount never happens.
+# Disable (do not delete) any entry for this device with a different target.
+for sec in $(uci -q show fstab 2>/dev/null | sed -n "s/^fstab\.@mount\[\([0-9]*\)\]\.device='.*'/\1/p"); do
+  sec_dev="$(uci -q get fstab.@mount[$sec].device 2>/dev/null || true)"
+  sec_tgt="$(uci -q get fstab.@mount[$sec].target 2>/dev/null || true)"
+  if [ "$sec_dev" = "$DEV" ] && [ "$sec_tgt" != "$TARGET" ]; then
+    uci -q set fstab.@mount[$sec].enabled='0'
+    log "disabled conflicting fstab mount: $sec_dev -> $sec_tgt (kept for /overlay)"
+  fi
+done
+uci -q commit fstab 2>/dev/null || true
+# END fstab-conflict-guard
 
 # fstab entry, idempotent: only add if no /overlay mount exists yet.
 if uci -q show fstab 2>/dev/null | grep -q "target='/overlay'"; then
