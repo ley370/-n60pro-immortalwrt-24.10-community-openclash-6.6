@@ -144,6 +144,10 @@ jobs:
           chmod +x $DIY_P2_SH
           cd openwrt
           $GITHUB_WORKSPACE/$DIY_P2_SH
+          # 门禁（v3 补丁2, 2026-12-09）：adblock-fast LuCI cron 修法必须打进
+          # overview.js，否则编出带 bug 的固件。diy-part2 已自验，这里再验一次。
+          grep -q 'n60pro-adbf-cron-fix' feeds/luci/applications/luci-app-adblock-fast/htdocs/luci-static/resources/view/adblock-fast/overview.js || { echo "ERROR: adblock-fast overview.js cron fix missing"; exit 1; }
+          grep -q 'adb.syncCron(pkg.Name, null, schedule)' feeds/luci/applications/luci-app-adblock-fast/htdocs/luci-static/resources/view/adblock-fast/overview.js || { echo "ERROR: adblock-fast syncCron not using captured schedule"; exit 1; }
           # 门禁（v3, 2026-12-09）：Mihomo 内核必须由 diy-part2.sh 注入为
           # openwrt/files/etc/openclash/core/clash_meta 且可执行（v2 教训：
           # 假选项被静默丢弃，固件无内核）。注入失败时 diy-part2 已先报错，
