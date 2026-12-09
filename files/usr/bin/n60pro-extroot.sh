@@ -13,12 +13,17 @@
 #      mountpoint applet (busybox did not build it in), so mountpoint -q
 #      always fails and the script would try to mount an already-mounted
 #      disk and die with "Resource busy" (run #4, 2026-12-09).
-#   4. If /mnt/sda1 holds a previous overlay copy (it has etc/config/network),
-#      clear it first - a stale copy from a previous flash (e.g. PassWall2
-#      config on a freshly flashed OpenClash build) must NOT survive, or its
-#      leftover config files would pollute the new overlay. If /mnt/sda1 holds
-#      anything else (photos, documents, ...), refuse and tell the user to
-#      empty the disk manually - this script never deletes unrelated data.
+#   4. If /mnt/sda1 holds a previous overlay copy, clear it first - a stale
+#      copy from a previous flash (e.g. PassWall2 config on a freshly flashed
+#      OpenClash build) must NOT survive, or its leftover config files would
+#      pollute the new overlay. A copy is recognised in BOTH layouts: plain
+#      (etc/config/network at the stick root) and overlay-volume
+#      (upper/etc/config/network - the real layout: /overlay on the router
+#      is the volume root with upper/ + work/ + .fs_state, verified live
+#      2026-12-09). A fresh ext4 stick only has lost+found, which does NOT
+#      count as "not empty". If /mnt/sda1 holds anything else (photos,
+#      documents, ...), refuse and tell the user to empty the disk manually
+#      - this script never deletes unrelated data.
 #   5. Copy the current /overlay onto the USB stick (tar, preserving perms).
 #   6. Verify the copy (key files present + size within 5% of the source).
 #   7. Add the fstab mount entry /dev/sda1 -> /overlay (ext4, enabled),
@@ -86,13 +91,16 @@ FREE_KB="$(df -k "$MOUNT" 2>/dev/null | awk 'NR==2 {print $4}')"
 NEED_KB=$(( SRC_KB + SRC_KB / 10 + 1024 ))
 [ "$FREE_KB" -ge "$NEED_KB" ] || die "not enough space on $DEV (free ${FREE_KB}K, need ${NEED_KB}K for ${SRC_KB}K overlay)"
 
-# Target content policy (see header step 4).
-if [ -f "$MOUNT/etc/config/network" ]; then
+# Target content policy (see header step 4). The overlay copy is recognised
+# in both layouts: plain etc/config/network, or the real volume layout
+# upper/etc/config/network. lost+found (present on every fresh ext4 stick)
+# does not count as content.
+if [ -f "$MOUNT/etc/config/network" ] || [ -f "$MOUNT/upper/etc/config/network" ]; then
   log "$MOUNT holds a previous overlay copy - clearing it before re-copying"
   # Remove contents only, keep the mountpoint itself. -mindepth 1 + -delete
   # is safer than rm -rf $MOUNT/* (no glob, no following symlinks out).
   find "$MOUNT" -mindepth 1 -delete || die "cannot clear $MOUNT"
-elif [ -n "$(find "$MOUNT" -mindepth 1 -print -quit 2>/dev/null)" ]; then
+elif [ -n "$(find "$MOUNT" -mindepth 1 ! -name 'lost+found' -print -quit 2>/dev/null)" ]; then
   die "$MOUNT is not empty and does not look like an overlay copy - empty it manually, then run again"
 fi
 
@@ -100,8 +108,9 @@ log "copying $TARGET (${SRC_KB}K) to $DEV ..."
 tar -C "$TARGET" -cf - . | tar -C "$MOUNT" -xf - || die "copy failed - fstab NOT changed, reboot NOT done"
 sync
 
-# Verify the copy.
-[ -f "$MOUNT/etc/config/network" ] || die "copy verification failed: $MOUNT/etc/config/network missing"
+# Verify the copy. The key file sits at upper/etc/config/network in the
+# volume layout (plain layout: etc/config/network) - accept either.
+[ -f "$MOUNT/etc/config/network" ] || [ -f "$MOUNT/upper/etc/config/network" ] || die "copy verification failed: $MOUNT/etc/config/network (or upper/etc/config/network) missing"
 DST_KB="$(du -sk "$MOUNT" | cut -f1)"
 # Allow 5% slack either way (du rounds directories differently).
 LOW=$(( SRC_KB * 95 / 100 )); HIGH=$(( SRC_KB * 105 / 100 + 1024 ))
