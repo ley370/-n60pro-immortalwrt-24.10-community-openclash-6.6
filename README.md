@@ -58,11 +58,11 @@
 | 唤醒 | WoL | 远程唤醒 NAS |
 | 流量统计 | nlbwmon + statistics（collectd + rrdtool1） | 按设备流量、历史曲线 |
 | 上网管控 | banip 1.5.6 | 封禁恶意 IP |
-| IPTV | igmpproxy 0.4 + udpxy | 组播代理；无 LuCI 界面，VLAN/接口按运营商手配 UCI |
+| IPTV | igmpproxy 0.4 + udpxy + luci-app-udpxy | 组播代理；udpxy 有 LuCI 界面（服务 → udpxy），igmpproxy 无界面，VLAN/接口按运营商手配 UCI |
 | USB 存储 | USB2/3、ext4/vfat/exfat/NTFS3/F2FS、parted | 只做 /overlay 扩容，不做文件共享 |
 | USB 打印 | p910nd 0.97 | 9100 端口共享，菜单在服务下 |
 | 无线 | mt_wifi 7.6.6.1 + LuCI | 功能在，默认关闭 |
-| 温度显示 | luci-app-temp-status 0.7.1-r2 | 状态页 CPU 温度 |
+| 温度显示 | luci-app-temp-status 0.8.1-r1 | 状态页 CPU 温度 |
 | 维护 | ttyd、自定义命令、autoreboot、watchcat、arpbind、attendedsysupgrade、软件包管理 | 见“五、便利性” |
 | 界面 | Argon 2.4.3 + 全套中文包 | |
 
@@ -94,6 +94,7 @@
 
 | 日期 | 版本 | 变更 |
 |---|---|---|
+| 2026-12-10 | v3 文档修正 | README 修正：luci-app-udpxy 已编进固件（服务 → udpxy，中文包齐全），temp-status 版本改为 0.8.1-r1（以 run #4 manifest 为准） |
 | 2026-12-09 | v3 补丁（未编） | 99 脚本加注释 openclash 坏源一行（`opkg update` 404 根因，2026-12-09 23:36 实机验证）；run #6 不含此修法，随下次编译生效 |
 | 2026-12-09 | v3 补丁2（未编） | diy-part2 补 luci-app-adblock-fast overview.js handleSaveApply（保存前先抓 schedule 再 apply，修 LuCI 报“Failed to update cron schedule.”；论坛补丁思路、作者自述未必完整，故只做最小改动，锚点校验+build.yml 门禁双验）；run #6 不含，随 run #7 生效，刷后须实测 LuCI 每周更新保存 |
 | 2026-12-09 | v3 | 方案 A 定稿：OpenClash 0.47.156 + Mihomo v1.19.34 编译时注入；补 temp-status；一键 extroot；便利性三项；清 2 行死配置；DHCP 租期改 30 天（下次编译生效）；88 包 |
