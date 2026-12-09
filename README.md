@@ -40,6 +40,7 @@
 | IPv6 | WAN6 DHCPv6 拿前缀委派（reqprefix auto），LAN RA + DHCPv6 分 /64 |
 | 代理 | OpenClash + Mihomo v1.19.34 已预装，节点须自己导入，策略组选 fallback |
 | 去广告 | adblock-fast 已启用，只开 StevenBlack、1Hosts-Lite、AdAway 三条轻量列表（列表须联网下载，首次 WAN 未通时在 LuCI 里点刷新） |
+| 软件源 | 首次启动即注释掉 `/etc/opkg/distfeeds.conf` 里的 `immortalwrt_openclash` 行（该源无二进制包，`opkg update` 每次都会 404）；其余源不变，`opkg update` 不报错 |
 
 以上默认只在不保留设置全新刷机后首次启动时生效一次，脚本跑完自删；勾“保留设置”刷机，旧网关与旧密码都会被恢复回来。
 
@@ -93,6 +94,7 @@
 
 | 日期 | 版本 | 变更 |
 |---|---|---|
+| 2026-12-09 | v3 补丁（未编） | 99 脚本加注释 openclash 坏源一行（`opkg update` 404 根因，2026-12-09 23:36 实机验证）；run #6 不含此修法，随下次编译生效 |
 | 2026-12-09 | v3 | 方案 A 定稿：OpenClash 0.47.156 + Mihomo v1.19.34 编译时注入；补 temp-status；一键 extroot；便利性三项；清 2 行死配置；DHCP 租期改 30 天（下次编译生效）；88 包 |
 | 2026-12-09 | v2 | 换 adblock-fast，删 vnstat2；93→90 包；未编。预装内核做法有误（INCLUDE_CORE 选项不存在，实际未预装），v3 已改注入 |
 | 2026-12-09 | v1 | 基于 #10 只换代理：PassWall2 + sing-box → OpenClash + Mihomo；92→93 包；未编 |
