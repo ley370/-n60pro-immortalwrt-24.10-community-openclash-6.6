@@ -22,7 +22,7 @@ uci -q set network.lan.ipaddr='192.168.10.1'
 uci -q set network.lan.netmask='255.255.255.0'
 uci -q set dhcp.lan.start='100'
 uci -q set dhcp.lan.limit='150'
-uci -q set dhcp.lan.leasetime='12h'
+uci -q set dhcp.lan.leasetime='30d'
 uci -q commit network
 uci -q commit dhcp
 logger -t n60pro-defaults "LAN set to 192.168.10.1/24, DHCP 192.168.10.100-249"
