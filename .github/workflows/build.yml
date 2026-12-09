@@ -129,7 +129,9 @@ jobs:
           test ! -e openwrt/files/files || { echo "ERROR: nested openwrt/files/files detected"; exit 1; }
           # 门禁（v3, 2026-12-09）：一键 extroot 脚本必须在位且可执行，否则
           # LuCI 自定义命令里会出现一个点了没反应的空按钮。cp -a 保留权限，
-          # 这里再验一次，失败即停。
+          # 但浏览器网页上传会丢 +x 位（2026-12-09 run #3 实测：仓库里文件为
+          # 100644，门禁因此拦停编译），所以先在编译机上补权限，再验一次。
+          chmod +x openwrt/files/usr/bin/n60pro-extroot.sh
           test -x openwrt/files/usr/bin/n60pro-extroot.sh || { echo "ERROR: n60pro-extroot.sh missing or not executable in openwrt/files"; ls -l openwrt/files/usr/bin/ 2>&1; exit 1; }
           # 门禁（v3, 2026-12-09）：luci-app-temp-status 须由 diy-part1.sh 从 gSpotx2f
           # clone 到 openwrt/package/，否则 defconfig 会静默丢弃该行（v2 教训），
