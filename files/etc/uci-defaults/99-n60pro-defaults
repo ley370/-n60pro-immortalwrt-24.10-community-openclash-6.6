@@ -144,4 +144,21 @@ uci -q set autoreboot.@schedule[0].month='*'
 uci -q commit autoreboot
 logger -t n60pro-defaults "autoreboot preset: every Sunday 03:00"
 
+# opkg: comment out the bogus openclash binary feed (2026-12-09, verified live)
+# /etc/opkg/distfeeds.conf contains
+#   src/gz immortalwrt_openclash https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/openclash
+# openclash is a src-git feed used only at build time; there is no Packages.gz
+# on any mirror, so `opkg update` always fails on that line with
+# "wget returned 8" and `opkg update && opkg install ...` never runs the
+# install (verified 2026-12-09 23:34-23:36: install the 4 adblock-fast tools
+# separately, then comment out this line, then `opkg update` is clean).
+# Disabling it does not affect OpenClash itself (already in the firmware;
+# its core updates via LuCI version update, not opkg). sed -i is idempotent
+# (already-commented lines do not match ^src/gz), and busybox sed is in the
+# base image, so this runs even before any opkg install.
+if [ -f /etc/opkg/distfeeds.conf ]; then
+  sed -i 's|^src/gz immortalwrt_openclash|#src/gz immortalwrt_openclash|' /etc/opkg/distfeeds.conf
+  logger -t n60pro-defaults "opkg: immortalwrt_openclash feed commented out"
+fi
+
 exit 0
