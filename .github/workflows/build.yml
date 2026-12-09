@@ -127,10 +127,26 @@ jobs:
           # 门禁：99 脚本必须在正确位置，且不得出现嵌套 files/files，否则直接失败，不出坏固件。
           test -f openwrt/files/etc/uci-defaults/99-n60pro-defaults || { echo "ERROR: 99-n60pro-defaults missing in openwrt/files"; find openwrt/files -maxdepth 3 | head -30; exit 1; }
           test ! -e openwrt/files/files || { echo "ERROR: nested openwrt/files/files detected"; exit 1; }
+          # 门禁（v3, 2026-12-09）：一键 extroot 脚本必须在位且可执行，否则
+          # LuCI 自定义命令里会出现一个点了没反应的空按钮。cp -a 保留权限，
+          # 这里再验一次，失败即停。
+          test -x openwrt/files/usr/bin/n60pro-extroot.sh || { echo "ERROR: n60pro-extroot.sh missing or not executable in openwrt/files"; ls -l openwrt/files/usr/bin/ 2>&1; exit 1; }
+          # 门禁（v3, 2026-12-09）：luci-app-temp-status 须由 diy-part1.sh 从 gSpotx2f
+          # clone 到 openwrt/package/，否则 defconfig 会静默丢弃该行（v2 教训），
+          # 固件缺 CPU 温度显示。clone 失败时 diy-part1 已先报错，这里再验一次。
+          test -f openwrt/package/luci-app-temp-status/Makefile || { echo "ERROR: luci-app-temp-status not cloned (diy-part1 failed?)"; ls openwrt/package/ | grep -i temp; exit 1; }
+          # 门禁（v3, 2026-12-09）：升级保留清单必须在位，否则 LuCI 内升级会丢
+          # OpenClash 节点配置（/etc/openclash/ 不在默认保留列表里）。
+          test -f openwrt/files/etc/sysupgrade.conf || { echo "ERROR: sysupgrade.conf missing in openwrt/files"; exit 1; }
           [ -e $CONFIG_FILE ] && mv $CONFIG_FILE openwrt/.config
           chmod +x $DIY_P2_SH
           cd openwrt
           $GITHUB_WORKSPACE/$DIY_P2_SH
+          # 门禁（v3, 2026-12-09）：Mihomo 内核必须由 diy-part2.sh 注入为
+          # openwrt/files/etc/openclash/core/clash_meta 且可执行（v2 教训：
+          # 假选项被静默丢弃，固件无内核）。注入失败时 diy-part2 已先报错，
+          # 这里再验一次，失败即停，不出无内核的坏固件。
+          test -x files/etc/openclash/core/clash_meta || { echo "ERROR: Mihomo core missing or not executable in openwrt/files/etc/openclash/core"; ls -l files/etc/openclash/core/ 2>&1; exit 1; }
           make defconfig
 
       - name: Download package
