@@ -26,13 +26,14 @@
 - `n60-pro.config`：编译配置（目标机型 + 软件包清单，90 个包，SHA256 前 16 位 `3865f8a5a9a4f560`）
 - `diy-part1.sh`：第三方源（openclash，vernesong/OpenClash，dev 分支；v2 已删 AdGuardHome LuCI clone，adblock-fast 在官方 feeds 里，不用 clone）
 - `diy-part2.sh`：编译后处理（Rust 编译修复；NAS 菜单分项移动（有哪项移哪项，p910nd 移到服务）；mtwifi 生成默认禁用无线）
-- `files/etc/uci-defaults/99-n60pro-defaults`：首次启动设置（LAN 10.1、关无线、Argon、中文、时区、IPv6；v2 新增 adblock-fast 启用 + 三条轻量规则源）
+- `files/etc/uci-defaults/99-n60pro-defaults`：首次启动设置（LAN 10.1、关无线、Argon、中文、时区、IPv6；v2 新增 adblock-fast 启用 + 三条轻量规则源；v3 新增在 LuCI 自定义命令里预置“U盘扩容 /overlay (extroot)”）
+- `files/usr/bin/n60pro-extroot.sh`（v3 新增）：一键 extroot 脚本，见“四、v3”一节
 
 ## 二、功能效果
 
 | 功能 | 插件与效果 |
 |---|---|
-| 代理 | OpenClash + Mihomo（Smart 内核；策略组 fallback，按顺序故障切换）；节点与规则在 LuCI 服务 > OpenClash 里配 |
+| 代理 | OpenClash + Mihomo（Meta 内核 v1.19.34，编译时注入；策略组 fallback，按顺序故障切换）；节点与规则在 LuCI 服务 > OpenClash 里配 |
 | 去广告 | adblock-fast + LuCI（v1.2.4-r4，官方 feeds，99 脚本预置启用 + StevenBlack、1Hosts-Lite、AdAway 三条轻量列表） |
 | 远程访问 | WireGuard（luci-proto-wireguard + wireguard-tools） |
 | 动态域名 | DDNS |
@@ -89,7 +90,7 @@ rules:
 - 安全隐私：防火墙默认 WAN→LAN 拦截，不对外开 LuCI/SSH；UPnP 已编入但默认不启用，用时在 LuCI 里手动开；adblock-fast 拦截广告与追踪，banip 封禁恶意 IP；不做文件共享，攻击面随 NAS 删除而缩小。
 - IPv6：IPv4 是 CGNAT（无公网），IPv6 是 Native 公网；WAN6 用 DHCPv6 拿前缀委派，LAN 用 RA + DHCPv6 分 /64，防火墙默认拦 IPv6 入站；三项 IPv6 包已在配置里显式 pin 住（#7 清单已在位，防依赖变化被丢）。
 - 内网 NAS（飞牛，独立设备，与路由器 USB 存储无关）：路由器侧不做 NAS 文件共享，但给 NAS 做针对性优化——arpbind 给 NAS 固定 IP；OpenClash 里 NAS 走分流（默认）：国内直连、国外（如 Google）走代理；不给 NAS 做任何端口转发，外网访问只走 WireGuard + DDNS；WoL 可远程唤醒 NAS；nlbwmon 看 NAS 流量。注意：只有 NAS 某项国内服务被代理干扰时，才把 NAS IP 加直连名单——加了后该 IP 全部流量都不走代理，Google 等国外站会打不开。NAS 固定 IP 与分流规则刷后在 LuCI 里配（NAS 内网 IP 由用户定）。
-- IPTV：igmpproxy + udpxy 已编入；刷后按运营商配 VLAN/接口（电信/联通/移动的 IPTV VLAN 各地不同，须按光猫与当地口径配），再设 igmpproxy 上行/下行与 udpxy 端口。
+- IPTV：igmpproxy + udpxy 已编入；刷后按运营商配 VLAN/接口（电信/联通/移动的 IPTV VLAN 各地不同，须按光猫与当地口径配），再设 igmpproxy 上行/下行与 udpxy 端口。注意 igmpproxy 无 LuCI 界面（24.10 feeds 里没有该插件），改 /etc/config/igmpproxy 的 UCI 配置。
 
 ## 三、使用方法
 
@@ -115,7 +116,7 @@ rules:
 
 ### 注意事项
 
-- 128MB 闪存：Mihomo 内核已编进 squashfs（约 20–30MB，固件约 46MB→约 70MB，仍在 128MB 内）；adblock-fast 无大二进制，规则文件在 tmpfs 里（约 7.8MB）；/overlay 余量比 v1 宽裕，空间紧张时仍可插 USB 3.0 U 盘扩容 /overlay（USB 驱动已编进固件）。
+- 128MB 闪存：Mihomo 内核 v1.19.34 已注入 squashfs（解包后 57,344,126 字节；v2 的 .bin 为 28.3MB，v3 预计约 50MB、待编后实测，仍在 128MB 内）；adblock-fast 无大二进制，规则文件在 tmpfs 里（约 7.8MB）；/overlay 余量比 v1 宽裕，空间紧张时仍可插 USB 3.0 U 盘扩容 /overlay（USB 驱动已编进固件）。
 - NTFS 靠内核 ntfs3；ntfs-3g 与之冲突，不得加回。
 - 每次重新运行都会拉取最新源码和软件包。
 - 不保留设置重刷会丢 U 盘 extroot 挂载点配置：盘里数据还在，刷完按原步骤（挂载点 /overlay、ext4）再加一次。
@@ -134,6 +135,22 @@ rules:
 
 包数 92→93，配置 SHA256 `8cfd4b6d…`。未编、未推库。
 
+### OpenClash 版 v3（待编，2026-12-09，相对 v2）
+- 一键 extroot 脚本（用户 2026-12-09 定加入）：新增 `files/usr/bin/n60pro-extroot.sh`，99 脚本首次启动时在 LuCI 系统 > 自定义命令里预置一条“U盘扩容 /overlay (extroot)”，点 Run 即做完：校验 /dev/sda1 为 ext4、确认未已扩容、挂到 /mnt/sda1、清掉盘上旧 overlay 副本（防旧版 PassWall2 配置残留污染新 overlay；盘上有非 overlay 数据时拒绝、不删）、tar 拷 /overlay、校验（关键文件 + 大小 ±5%）、加 fstab 挂载点（已存在则不重复加）、3 秒后重启；重启后 `df -h /overlay` 应为 /dev/sda1 约 54 GiB。沙箱桩测试通过：空盘拷后与源完全一致、fstab 调用正确、旧副本被清干净、非 overlay 数据拒绝退出。build.yml 加门禁：脚本必须在位且可执行，否则编译失败。
+- 注意：脚本不是开机自动扩容——空盘直接挂成 /overlay 会丢配置，复制那步省不掉，所以仍须刷后手动点一次；每次不保留设置重刷后 fstab 丢了要重跑，盘里数据还在。
+- Mihomo 内核预装做法已定（2026-12-09 用户定方案 A）：插件 0.47.156（dev feed）+ 内核 v1.19.34。v2 的 `CONFIG_LUCI_APP_OPENCLASH_INCLUDE_CORE=y` 已证实上游不存在（根因核查），v3 改 diy-part2.sh 编译时注入：从 MetaCubeX/mihomo releases 下载钉死版本的 mihomo-linux-arm64-v1.19.34.gz（20,684,679 字节，SHA256 `daaf78a6…b50f`，2026-12-09 下载原文件本地复核一致，解包后为 ARM aarch64 ELF、内含 v1.19.34 字串），校验通过后解包为 `files/etc/openclash/core/clash_meta`，下载/校验/解包任一步失败即停编；build.yml 加门禁验内核在位且可执行。OpenClash 官方 core 浮动版不采用（无钉版本、无 SHA）。
+- 2026-12-09 全量核查修正（v2 的 6 个丢包 + 文本错误，见根因核查）：
+  - 补全：`luci-app-temp-status`——第三方包，官方 feeds 里没有，diy-part1.sh 从 gSpotx2f/luci-app-temp-status clone 进 package/（24.10 可用 0.7.1-r2），build.yml 加门禁验 Makefile 在位；只影响状态页 CPU 温度显示。
+  - 补全（改名）：`luci-app-opkg` 死行换成真包名 `luci-app-package-manager`（24.10 取代 opkg 界面，Software 页由此提供）。
+  - 不补（无 24.10 来源）：`luci-app-igmpproxy`——官方 24.10 luci 索引无此包，网上无维护版，不塞旧版进主路由；守护进程与默认配置都在，IPTV 组播代理功能在，缺的只是 LuCI 界面，VLAN/接口本就按运营商手配 UCI（见刷后检查第 5 步），死行已删。
+  - 改名无害、只改注释：`miniupnpd`→实际编为 `miniupnpd-nftables` 2.3.9、`rrdtool`→`rrdtool1` 1.0.50、`luci-i18n-argon-config-zh-cn` 死行已删（Argon 2.4.3 配置内置）、`luci-i18n-adblock-fast-zh-cn` 存在且由 LuCI 语言选择自动拉入（v2 报告“不存在”是错的）。
+  - 文本修正：内核是 Meta（Mihomo），不是 Smart；固件约 28MB→约 50MB（待编后实测），不是 46MB→70MB；插件 dev 版是 0.47.156（不是 0.48.019，该版本不存在），master 为 0.48.002。
+  - 包数 90→88（删 argon-config i18n、igmpproxy LuCI 两行死配置；opkg 换名不计数；temp-status 本已在数内）。配置 SHA256 `a8b5b277…`，四脚本（diy-part1/diy-part2/99/extroot）均过 `bash -n` + `sh -n`，死行已清，内核注入与 temp-status、extroot 三处门禁均已入 build.yml。未推库、未触发编译，等你确认后一次推。
+- 便利性三项（2026-12-09 用户定全加，相对 v3 定稿，包数与配置 SHA 不变）：
+  - 升级保留节点：新增 `files/etc/sysupgrade.conf`，保留 `/etc/openclash/`（节点、订阅、自定规则），LuCI 系统内升级不再丢节点；U-Boot 直刷仍不保留。注意：保留会连 `/etc/openclash/core/clash_meta` 一起保留，换新版内核前须先在运行的路由器上删掉该文件，否则旧内核会盖住新内核。
+  - 自定义命令再加两条：99 脚本预置“重启 OpenClash”（`/etc/init.d/openclash restart`）与“重启网络”（`/etc/init.d/network restart`），点一下恢复，不用 SSH 或拔电；点重启网络后 LuCI 页面本身会断约 30 秒，刷新即可。
+  - 预置每周定时重启：99 脚本设 autoreboot 每周日 03:00 重启（与每周上游检查同时间，服务默认已启用 S50autoreboot），约一分钟断网，不想要在 LuCI 系统 > 定时重启里关掉。
+
 ### OpenClash 版 v2 变更说明（2026-12-09，相对 OpenClash 版 v1）
 
 底版：OpenClash 版 v1（配置 SHA256 `8cfd4b6d…`，93 包，未编、未推库）。v2 只做三类改动：去广告换方案、OpenClash 预装内核、统计简化；其余原样保留。
@@ -143,7 +160,8 @@ rules:
 - 加 adblock-fast 两行（+2）：`adblock-fast`、`luci-app-adblock-fast`（官方 feeds，v1.2.4-r4；无独立语言包，不加）。99 脚本预置启用 + 三条轻量列表（StevenBlack、1Hosts-Lite、AdAway，合计约 7.8MB），其余大列表关闭。效果与 AdGuardHome 接近（DNS 层拦截，差距约 5–10%，主要在统计/自定义规则/DoH 这些附加功能），负载更低（无独立服务，dnsmasq 顺带拦截）。
 - 删 vnstat2 三行（−3）：`vnstat2`、`luci-app-vnstat2`、`luci-i18n-vnstat2-zh-cn`。接口总量历史与 statistics 流量曲线、LuCI 实时图、nlbwmon 总量重复；删后状态页仍有实时流量、nlbwmon 按设备流量、statistics 历史曲线（statistics 是用户 2026-11-18 定加回的，保留）。
 - OpenClash 预装 Mihomo 内核（包数不变，新增 `CONFIG_LUCI_APP_OPENCLASH_INCLUDE_CORE=y`）：上游 Makefile 的官方选项（dev 分支 v0.48.019，2026-12-09 实取原文），编译时下载 Meta 内核（arm64）装进 `/etc/openclash/core/clash_meta`，刷后不用再手动更新内核。代价：包变架构专属（只本机型，无妨）、核心版本跟 core/master 浮动、固件约 +20–30MB。
-- OpenClash 版本引用同步最新：dev 分支 Makefile 已从 v0.48.002（2026-10-12）漂到 v0.48.019（2026-12-09 实取），DEPENDS 未变；上游 padavanonly HEAD 仍为 `ec9ef10e…`（2026-07-23），无变化，定时检查仍会跳过。
+  - 【2026-12-09 根因核查修正：本段两处皆错——上游根本没有 `INCLUDE_CORE` 选项，v2 实际未预装内核；dev 版是 0.47.156，v0.48.019 不存在。v3 已改 diy-part2.sh 编译时注入（方案 A），见上节。】
+- OpenClash 版本引用同步最新：dev 分支 Makefile 已从 v0.48.002（2026-10-12）漂到 v0.48.019（2026-12-09 实取），DEPENDS 未变；上游 padavanonly HEAD 仍为 `ec9ef10e…`（2026-07-23），无变化，定时检查仍会跳过。【修正：v0.48.019 不存在，dev 实为 0.47.156，见 v3 一节。】
 - 99 脚本新增 adblock-fast 预置一节；其余预置（LAN 10.1、DHCP、IPv6、无线关、时区、Argon、中文）原样保留。
 - build.yml 不动（产物名已带 `-OpenClash`，无 AdGuardHome 字样，工作流逻辑不变）。
 
@@ -196,4 +214,4 @@ rules:
 | 2026-12-08 | 标准版 #10 | 编成（运行 #10，耗时 51m 49s，Success，提交 `84d4d03`；产物 87 MB，SHA256 `0a1780dd…`；99 脚本位置已解包核对通过，可以刷）；只改 build.yml：`mv files openwrt/files` 改为 `cp -a files/. openwrt/files/` 合并 + 99 脚本位置门禁，修 99 脚本放错位置的问题；配置与包清单不变 |
 | 2026-12-08 | 标准版 #10（未重编） | build.yml 加定时检查：每周日 03:00 比对上游 HEAD，有更新才编（commit `3a7117c`）；手动触发永远编；编成后自动记录上游 sha 到 `last-built-upstream-sha.txt`；上游最后一次提交为 2026-07-23（`ec9ef10e…`），已四个多月未动，定时检查大概率跳过 |
 | 2026-12-09 | OpenClash 版（未编） | 基于标准版 #10（配置 SHA256 `eb109fa7…`，92 包）只换代理：删 PassWall2 全套 11 包，加 OpenClash + 依赖 12 包，包数 92→93，配置 SHA256 `8cfd4b6d…`；diy-part1 源换成 vernesong/OpenClash（dev 分支）；build.yml 产物名加 `-OpenClash`、ccache key 加 `openclash`；未推库、未触发编译 |
-| 2026-12-09 | OpenClash 版 v2（未编） | 相对 v1：删 AdGuardHome（用户定换 adblock-fast，旧“留 AdGuardHome 不换”决定作废）、加 adblock-fast + LuCI（v1.2.4-r4，99 脚本预置启用 + 三条轻量列表）、删 vnstat2（统计去重）、OpenClash 预装 Mihomo 内核（`CONFIG_LUCI_APP_OPENCLASH_INCLUDE_CORE=y`，dev 分支已漂到 v0.48.019）；包数 93→90，配置 SHA256 `3865f8a5…`；diy-part1 删 AdGuardHome clone 行；build.yml 不动；刷后检查缩到 5 步；未推库、未触发编译 |
+| 2026-12-09 | OpenClash 版 v2（未编） | 相对 v1：删 AdGuardHome（用户定换 adblock-fast，旧“留 AdGuardHome 不换”决定作废）、加 adblock-fast + LuCI（v1.2.4-r4，99 脚本预置启用 + 三条轻量列表）、删 vnstat2（统计去重）、OpenClash 预装 Mihomo 内核（`CONFIG_LUCI_APP_OPENCLASH_INCLUDE_CORE=y`，dev 分支已漂到 v0.48.019）；包数 93→90，配置 SHA256 `3865f8a5…`；diy-part1 删 AdGuardHome clone 行；build.yml 不动；刷后检查缩到 5 步；未推库、未触发编译 |【2026-12-09 修正：INCLUDE_CORE 选项与 v0.48.019 皆不存在，v2 实际未预装内核，见 v3 一节。】
