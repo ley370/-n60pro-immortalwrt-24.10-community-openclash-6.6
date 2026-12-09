@@ -89,3 +89,47 @@ if grep -q 'set wireless.${dev}.serialize=1' package/mtk/applications/mtwifi-cfg
 else
   echo "diy-part2: WARNING: mtwifi.sh anchor not found, wireless detect not patched"
 fi
+
+# 2026-12-09 v3 补丁2（用户定：补 LuCI JS，进 run #7）：
+# luci-app-adblock-fast 1.2.4-r4（openwrt/luci openwrt-24.10）在 LuCI 里点“保存并应用”
+# 开每周自动更新时报 "Failed to update cron schedule."，刷新后仍是禁用。
+# 实测：cron 服务在运行、/etc/crontabs/root 可写、UCI 无 cron 字段（属正常，auto_update_*
+# 是虚拟字段、不写 UCI，crontab 才是唯一来源）、init 脚本不管 cron；论坛同款报错。
+# 上游 overview.js handleSaveApply 的写法是先 ui.changes.apply() 再
+# self.collectSchedule(map)，apply 后 map 已重渲染、读回的是改前默认值，
+# syncCron 拿到的就是错的 schedule（论坛补丁思路，作者自述未必是完整修法，
+# 故这里只做最小改动：保存前先抓 schedule，RPC 参数其余不动，不改后端）。
+# 补丁用 python3 做锚点校验：两个锚点各须恰好出现 1 次，否则报错停编，
+# 不出“声称已修、实际未修”的固件。build.yml 另有门禁复核。
+ADB_JS="feeds/luci/applications/luci-app-adblock-fast/htdocs/luci-static/resources/view/adblock-fast/overview.js"
+if [ ! -f "$ADB_JS" ]; then
+  echo "diy-part2: ERROR: adblock-fast overview.js missing ($ADB_JS)"
+  exit 1
+fi
+python3 - "$ADB_JS" <<'PYEOF'
+import re, sys
+path = sys.argv[1]
+src = open(path, encoding='utf-8').read()
+if 'n60pro-adbf-cron-fix' in src:
+    print('diy-part2: adblock-fast overview.js already patched, skip')
+    sys.exit(0)
+m = re.search(r'^(\s*)var self = this, map = this\._map;\s*$', src, re.M)
+if not m:
+    print('diy-part2: ERROR: handleSaveApply anchor not found in overview.js')
+    sys.exit(1)
+indent = m.group(1)
+src = src[:m.end()] + '\n' + indent + '// n60pro-adbf-cron-fix: capture schedule BEFORE ui.changes.apply(),\n' + indent + '// otherwise collectSchedule() reads back pre-edit defaults.\n' + indent + 'var schedule = self.collectSchedule(map);' + src[m.end():]
+old = 'adb.syncCron(pkg.Name, null, self.collectSchedule(map))'
+if src.count(old) != 1:
+    print('diy-part2: ERROR: syncCron anchor count != 1 in overview.js: %d' % src.count(old))
+    sys.exit(1)
+src = src.replace(old, 'adb.syncCron(pkg.Name, null, schedule)')
+open(path, 'w', encoding='utf-8').write(src)
+print('diy-part2: adblock-fast overview.js patched (capture schedule before apply)')
+PYEOF
+if grep -q 'n60pro-adbf-cron-fix' "$ADB_JS" && grep -q 'adb.syncCron(pkg.Name, null, schedule)' "$ADB_JS"; then
+  echo "diy-part2: adblock-fast cron fix verified in overview.js"
+else
+  echo "diy-part2: ERROR: adblock-fast cron fix verification failed"
+  exit 1
+fi
