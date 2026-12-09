@@ -93,4 +93,55 @@ uci -q set adblock-fast.config.enabled='1'
 uci -q commit adblock-fast
 logger -t n60pro-defaults "adblock-fast enabled (StevenBlack + 1Hosts-Lite + AdAway)"
 
+# One-click extroot in LuCI Custom Commands (v3, 2026-12-09, user asked)
+# The script itself lives at /usr/bin/n60pro-extroot.sh (files/usr/bin/ in the
+# build source). Pre-seed one entry in LuCI System > Custom Commands so the
+# user only has to click Run: it copies /overlay to the ext4 USB stick
+# (/dev/sda1), adds the fstab /overlay mount and reboots. Idempotent: only
+# add if no entry already points at the script (reflash + re-run safe).
+# luci-app-commands stores its entries in /etc/config/luci, section 'command'
+# (name / command / param / public); uci -q keeps this silent if luci config
+# is not there yet, and the script still runs from ttyd/SSH either way.
+if ! uci -q show luci 2>/dev/null | grep -q 'n60pro-extroot.sh'; then
+  uci -q add luci command >/dev/null 2>&1
+  uci -q set luci.@command[-1].name='U盘扩容 /overlay (extroot)'
+  uci -q set luci.@command[-1].command='/usr/bin/n60pro-extroot.sh'
+  uci -q set luci.@command[-1].param='0'
+  uci -q set luci.@command[-1].public='0'
+  uci -q commit luci
+  logger -t n60pro-defaults "custom command added: U盘扩容 /overlay (extroot)"
+fi
+
+# Extra one-click commands (v3, 2026-12-09, user asked: convenience)
+# Restart OpenClash (proxy stuck / nodes not switching) and restart network
+# (WAN lost / DHCP stuck) from LuCI System > Custom Commands, no SSH or
+# power cycle. Same idempotent pattern as the extroot entry above.
+# Note: after "重启网络", the LuCI page itself drops for ~30s; refresh it.
+for _cmd in '重启 OpenClash|/etc/init.d/openclash restart' '重启网络|/etc/init.d/network restart'; do
+  _name="${_cmd%%|*}"; _run="${_cmd#*|}"
+  if ! uci -q show luci 2>/dev/null | grep -Fq "$_run"; then
+    uci -q add luci command >/dev/null 2>&1
+    uci -q set luci.@command[-1].name="$_name"
+    uci -q set luci.@command[-1].command="$_run"
+    uci -q set luci.@command[-1].param='0'
+    uci -q set luci.@command[-1].public='0'
+    uci -q commit luci
+    logger -t n60pro-defaults "custom command added: $_name"
+  fi
+done
+
+# Weekly scheduled reboot (v3, 2026-12-09, user asked: convenience)
+# Every Sunday 03:00 (cron "0 3 * * 0"; 03:00 matches the weekly upstream-check
+# time). The autoreboot service is enabled by default (S50autoreboot) and
+# installs the cron from this config on boot. About one minute of downtime;
+# turn it off in LuCI System > Scheduled Reboot if not wanted.
+uci -q set autoreboot.@schedule[0].enabled='1'
+uci -q set autoreboot.@schedule[0].week='0'
+uci -q set autoreboot.@schedule[0].hour='3'
+uci -q set autoreboot.@schedule[0].minute='0'
+uci -q set autoreboot.@schedule[0].day='*'
+uci -q set autoreboot.@schedule[0].month='*'
+uci -q commit autoreboot
+logger -t n60pro-defaults "autoreboot preset: every Sunday 03:00"
+
 exit 0
