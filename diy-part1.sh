@@ -8,15 +8,15 @@
 #   luci-app-openclash/ package directory, so scripts/feeds recognises it
 #   as a feed package without cloning a subdirectory first.)
 # Branch is dev: upstream install.sh (dev branch) and the Releases are built
-# from dev. dev 分支 Makefile 实取 PKG_VERSION:=0.47.156（SourceDateEpoch
-# 2026-11-11），master 为 0.48.002（2026-10-12）；v2 报告写的“dev 已漂到
-# v0.48.019”是错的，该版本不存在。dev 浮动，不钉 commit hash（pinning a commit
-# hash failed in B #2: `git clone --branch` does not accept a 40-char hash,
+# from dev. dev 分支 Makefile 实取 PKG_VERSION:=0.48.020（2026-12-09 核，
+# dev commit f6d01455；run #7 编时为 0.47.156），master 为 0.48.002。
+# dev 浮动，不钉 commit hash（pinning a commit hash failed in B #2:
+# `git clone --branch` does not accept a 40-char hash,
 # "fatal: Remote branch <sha> not found in upstream origin").
 # The workflow then runs `./scripts/feeds update -a && ./scripts/feeds install -a`,
 # so this feed is picked up automatically. The grep guard makes the
 # script idempotent if it ever runs twice.
-# Verified against upstream Makefile (luci-app-openclash/Makefile, dev 0.47.156):
+# Verified against upstream Makefile (luci-app-openclash/Makefile, dev 0.48.020):
 # PKG_NAME:=luci-app-openclash, PKGARCH:=all, DEPENDS +dnsmasq-full +bash
 # +curl +ca-bundle +ip-full +ruby +ruby-yaml +kmod-tun +unzip; the Mihomo core
 # is injected at build time by diy-part2.sh (see n60-pro.config), NOT by any
