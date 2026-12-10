@@ -113,7 +113,16 @@ jobs:
         run: cd openwrt && ./scripts/feeds update -a
 
       - name: Install feeds
-        run: cd openwrt && ./scripts/feeds install -a
+        run: |
+          cd openwrt && ./scripts/feeds install -a
+          # 门禁（2026-12-10，run #8 根因）：luci-app-openclash 必须从 openclash
+          # dev feed 安装（0.48.020），不能从官方 luci feed 安装（24.10 为
+          # 0.47.156）。feeds install 先装先赢，若 openclash 源在 luci 之后，
+          # luci 的旧版会抢先、dev 版被静默跳过，编出 0.47.156 的固件。
+          # diy-part1 已把 openclash 源插到 luci 之前，这里再验一次安装来源
+          # 与版本号，错即停编，不出旧版 OpenClash 的固件。
+          test -f package/feeds/openclash/luci-app-openclash/Makefile || { echo "ERROR: luci-app-openclash not installed from openclash feed (check feeds order)"; ls package/feeds/ 2>&1; ls package/feeds/luci/ 2>&1 | grep -i openclash; exit 1; }
+          grep -q '^PKG_VERSION:=0.48.020' package/feeds/openclash/luci-app-openclash/Makefile || { echo "ERROR: luci-app-openclash version is not 0.48.020"; grep '^PKG_VERSION' package/feeds/openclash/luci-app-openclash/Makefile; exit 1; }
 
       - name: Load custom configuration
         run: |
