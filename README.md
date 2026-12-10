@@ -7,8 +7,7 @@
 | 项目 | 说明 |
 |---|---|
 | 机型 | 磊科 N60 Pro（MT7986，512MB 内存 / 128MB 闪存） |
-| 用途 | 有线主路由；无线默认关闭，AP 另用小米 BE6500 |
-| 网络 | 宽带 1200M 下 / 50M 上，光猫 2.5G 口接 N60 2.5G 口；IPv4 为 CGNAT，IPv6 为 Native 公网 |
+| 用途 | 有线主路由；无线默认关闭 |
 
 不适用：拿 N60 当无线主路由、或要路由器做 NAS 文件共享的场景。
 
@@ -36,7 +35,6 @@
 | 无线 | 两个射频默认关闭（99 脚本遍历全部 wifi-device 节区关掉 + mtwifi 生成配置时即为禁用，双保险） |
 | 界面 | LuCI，Argon 主题，简体中文，时区 Asia/Shanghai |
 | NTP | 国内服务器：ntp1.aliyun.com、ntp.tencent.com、ntp.ntsc.ac.cn、time.apple.com |
-| AP | 小米 BE6500 固定 192.168.10.2（须在 AP 上另设，固件不代设） |
 | IPv6 | WAN6 DHCPv6 拿前缀委派（reqprefix auto），LAN RA + DHCPv6 分 /64 |
 | 代理 | OpenClash + Mihomo v1.19.34 已预装，节点须自己导入，策略组选 fallback |
 | 去广告 | adblock-fast 已启用，只开 StevenBlack、1Hosts-Lite、AdAway 三条轻量列表（列表须联网下载，首次 WAN 未通时在 LuCI 里点刷新） |
@@ -55,7 +53,7 @@
 | IPv6 | odhcp6c + odhcpd-ipv6only + luci-proto-ipv6 | WAN6 拿前缀委派，LAN 分 /64 |
 | 远程访问 | WireGuard + DDNS | 外网访问只走 WireGuard，不做端口转发 |
 | 端口转发 | UPnP（miniupnpd-nftables 2.3.9） | 默认不启用，用时手动开 |
-| 唤醒 | WoL | 远程唤醒 NAS |
+| 唤醒 | WoL | 远程唤醒局域网设备 |
 | 流量统计 | nlbwmon + statistics（collectd + rrdtool1） | 按设备流量、历史曲线 |
 | 上网管控 | banip 1.5.6 | 封禁恶意 IP |
 | IPTV | igmpproxy 0.4 + udpxy + luci-app-udpxy | 组播代理；udpxy 有 LuCI 界面（服务 → udpxy），igmpproxy 无界面，VLAN/接口按运营商手配 UCI |
@@ -88,12 +86,13 @@
 - LuCI 自定义命令三条：U盘扩容 /overlay（extroot，`/usr/bin/n60pro-extroot.sh`）、重启 OpenClash（`/etc/init.d/openclash restart`）、重启网络（`/etc/init.d/network restart`）。
 - 每周日 03:00 自动重启（LuCI 系统 > 定时重启可关）。
 
-注意：节点与订阅（含账号）不能进固件；NAS 固定 IP、IPTV 的 VLAN 须刷后按实际配。
+注意：节点与订阅（含账号）不能进固件；IPTV 的 VLAN 须刷后按运营商实际配。
 
 ## 六、变更历史
 
 | 日期 | 版本 | 变更 |
 |---|---|---|
+| 2026-12-10 | v3 文档修正 | README 删 AP 行与隐私内容（宽带套餐、ISP 情况、NAS），只留固件相关内容 |
 | 2026-12-10 | v3 文档修正 | README 修正：luci-app-udpxy 已编进固件（服务 → udpxy，中文包齐全），temp-status 版本改为 0.8.1-r1（以 run #4 manifest 为准） |
 | 2026-12-09 | v3 补丁（未编） | 99 脚本加注释 openclash 坏源一行（`opkg update` 404 根因，2026-12-09 23:36 实机验证）；run #6 不含此修法，随下次编译生效 |
 | 2026-12-09 | v3 补丁2（未编） | diy-part2 补 luci-app-adblock-fast overview.js handleSaveApply（保存前先抓 schedule 再 apply，修 LuCI 报“Failed to update cron schedule.”；论坛补丁思路、作者自述未必完整，故只做最小改动，锚点校验+build.yml 门禁双验）；run #6 不含，随 run #7 生效，刷后须实测 LuCI 每周更新保存 |
