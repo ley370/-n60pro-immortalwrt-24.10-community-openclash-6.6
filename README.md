@@ -17,7 +17,7 @@
 |---|---|
 | 底版 | padavanonly/immortalwrt-mt798x-6.6，分支 openwrt-24.10-6.6，上游 HEAD `ec9ef10e`（2026-07-23） |
 | 内核 | 6.6.133 LTS |
-| OpenClash | vernesong/OpenClash，dev 分支，0.47.156 |
+| OpenClash | vernesong/OpenClash，dev 分支，0.48.020 |
 | Mihomo 内核 | MetaCubeX/mihomo v1.19.34，编译时下载注入，SHA256 `daaf78a6…b50f` |
 | temp-status | gSpotx2f/luci-app-temp-status（第三方，官方 feeds 无），0.7.1-r2 |
 | 其余插件 | ImmortalWrt 官方 feeds |
@@ -38,6 +38,7 @@
 | IPv6 | WAN6 DHCPv6 拿前缀委派（reqprefix auto），LAN RA + DHCPv6 分 /64 |
 | 代理 | OpenClash + Mihomo v1.19.34 已预装，节点须自己导入，策略组选 fallback |
 | 去广告 | adblock-fast 已启用，只开 StevenBlack、1Hosts-Lite、AdAway 三条轻量列表（列表须联网下载，首次 WAN 未通时在 LuCI 里点刷新） |
+| 通用优化 | watchcat ping 国内双目标（223.5.5.5 / 119.29.29.29，6h）；nlbwmon 缓冲与 sysctl rmem/wmem 上限 10485760；UDP conntrack 超时 30/60；BT 高位端口真实 IP 流在防火墙层 return 绕过 Mihomo（自定义防火墙脚本+watcher）；adblock-fast 下载超时 60/30、并行 4、每周四 05:04 自动更新 |
 | 软件源 | 首次启动即注释掉 `/etc/opkg/distfeeds.conf` 里的 `immortalwrt_openclash` 行（该源无二进制包，`opkg update` 每次都会 404）；其余源不变，`opkg update` 不报错 |
 
 以上默认只在不保留设置全新刷机后首次启动时生效一次，脚本跑完自删；勾“保留设置”刷机，旧网关与旧密码都会被恢复回来。
@@ -46,7 +47,7 @@
 
 | 功能 | 插件（版本） | 说明 |
 |---|---|---|
-| 代理 | OpenClash 0.47.156 + Mihomo v1.19.34 | 透明代理；策略组 fallback，只有节点不通才按顺序切换；国内直连、国外走代理 |
+| 代理 | OpenClash 0.48.020 + Mihomo v1.19.34 | 透明代理；策略组 fallback，只有节点不通才按顺序切换；国内直连、国外走代理 |
 | 去广告 | adblock-fast 1.2.4-r4 | DNS 层拦截；预置启用，只开 StevenBlack、1Hosts-Lite、AdAway 三条轻量列表（约 7.8MB） |
 | 硬件加速 | TurboACC-MTK + HNAT + WARP、BBR | MTK 闭源加速；HNAT 是否绕过代理须实机验证 |
 | 限速 | eqos-mtk | 轻量 QoS |
@@ -92,6 +93,7 @@
 
 | 日期 | 版本 | 变更 |
 |---|---|---|
+| 2026-12-12 | v3 待编 | 通用优化进固件：BT 防冲垮三层（防火墙 return 绕过脚本+watcher、tracker geosite fake-ip-filter、UDP conntrack 超时 30/60）、sysctl rmem/wmem 上限 + nlbwmon 缓冲 10485760、watchcat 改国内双目标、adblock-fast 超时 60/30 并行 4 + 每周四 05:04 更新、OpenClash 模板升 v4 脱敏版；build.yml 加门禁与隐私扫描；均已实机验收，随下次编译生效 |
 | 2026-12-11 | v3 | 99 脚本加 swap 自启（/overlay/swapfile 存在时首次启动 swapon 并写 rc.local 持久化；随下次编译生效） |
 | 2026-12-11 | v3 待编 | 删 luci-app-attendedsysupgrade（88→87 包；ASU 只编官方原版，误点会刷掉定制，定制更新只走 GitHub 编译） |
 | 2026-12-11 | v3 | DHCP 租期 30 天改 7 天（用户定；99 脚本 + README 同步；随下次编译生效） |
@@ -115,3 +117,4 @@
 - `diy-part1.sh`：第三方源（OpenClash、temp-status）
 - `diy-part2.sh`：编译后处理（Rust 修复、mtwifi 默认禁用无线、p910nd 菜单移到服务、注入 Mihomo 内核）
 - `files/`：首次启动设置（99 脚本）与 extroot 脚本、升级保留清单
+| 2026-12-12 | 待编 | 日志三套保留：OpenClash log_size 16384 + 4MB 轮转归档（14 天/2GB 上限）、系统日志环形 512KB + 落盘轮转（30 天）、内核 dmesg 增量归档（30 天/512MB 上限）；归档均带 extroot 守卫，未扩容不写内置闪存；实机验收，随下次编译生效 |
