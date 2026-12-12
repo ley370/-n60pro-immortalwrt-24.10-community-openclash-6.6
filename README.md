@@ -15,14 +15,14 @@
 
 | 项目 | 来源 |
 |---|---|
-| 底版 | padavanonly/immortalwrt-mt798x-6.6，分支 openwrt-24.10-6.6，上游 HEAD `ec9ef10e`（2026-07-23） |
+| 底版 | padavanonly/immortalwrt-mt798x-6.6，分支 openwrt-24.10-6.6，上游 HEAD `c7b9308b29`（last-built-upstream-sha.txt 实记） |
 | 内核 | 6.6.133 LTS |
 | OpenClash | vernesong/OpenClash，dev 分支，0.48.020 |
 | Mihomo 内核 | MetaCubeX/mihomo v1.19.34，编译时下载注入，SHA256 `daaf78a6…b50f` |
 | temp-status | gSpotx2f/luci-app-temp-status（第三方，官方 feeds 无），0.7.1-r2 |
 | 其余插件 | ImmortalWrt 官方 feeds |
 
-构建：GitHub Actions（`.github/workflows/build.yml`），手动触发；每周日 03:00 自动比对上游 HEAD，有更新才编。配置 `n60-pro.config`，87 包。
+构建：GitHub Actions（`.github/workflows/build.yml`），手动触发；每周日 03:00 自动比对上游 HEAD，有更新才编。配置 `n60-pro.config`，88 包。
 
 ## 三、默认配置
 
@@ -93,7 +93,6 @@
 
 | 日期 | 版本 | 变更 |
 |---|---|---|
-| 2026-12-12 | v3 待编 | 通用优化进固件：BT 防冲垮三层（防火墙 return 绕过脚本+watcher、tracker geosite fake-ip-filter、UDP conntrack 超时 30/60）、sysctl rmem/wmem 上限 + nlbwmon 缓冲 10485760、watchcat 改国内双目标、adblock-fast 超时 60/30 并行 4 + 每周四 05:04 更新、OpenClash 模板升 v4 脱敏版；build.yml 加门禁与隐私扫描；均已实机验收，随下次编译生效 |
 | 2026-12-11 | v3 | 99 脚本加 swap 自启（/overlay/swapfile 存在时首次启动 swapon 并写 rc.local 持久化；随下次编译生效） |
 | 2026-12-11 | v3 待编 | 删 luci-app-attendedsysupgrade（88→87 包；ASU 只编官方原版，误点会刷掉定制，定制更新只走 GitHub 编译） |
 | 2026-12-11 | v3 | DHCP 租期 30 天改 7 天（用户定；99 脚本 + README 同步；随下次编译生效） |
@@ -113,8 +112,15 @@
 文件说明：
 
 - `.github/workflows/build.yml`：构建工作流（手动触发 + 每周日 03:00 查上游）
-- `n60-pro.config`：编译配置（目标机型 + 87 包清单）
+- `n60-pro.config`：编译配置（目标机型 + 88 包清单）
 - `diy-part1.sh`：第三方源（OpenClash、temp-status）
 - `diy-part2.sh`：编译后处理（Rust 修复、mtwifi 默认禁用无线、p910nd 菜单移到服务、注入 Mihomo 内核）
 - `files/`：首次启动设置（99 脚本）与 extroot 脚本、升级保留清单
+| 2026-12-12 | v3 待编 | 通用优化进固件：BT 防冲垮三层（防火墙 return 绕过脚本+watcher、tracker geosite fake-ip-filter、UDP conntrack 超时 30/60）、sysctl rmem/wmem 上限 + nlbwmon 缓冲 10485760、watchcat 改国内双目标、adblock-fast 超时 60/30 并行 4 + 每周四 05:04 更新、OpenClash 模板升 v4 脱敏版；build.yml 加门禁与隐私扫描；均已实机验收，随下次编译生效 |
 | 2026-12-12 | 待编 | 日志三套保留：OpenClash log_size 16384 + 4MB 轮转归档（14 天/2GB 上限）、系统日志环形 512KB + 落盘轮转（30 天）、内核 dmesg 增量归档（30 天/512MB 上限）；归档均带 extroot 守卫，未扩容不写内置闪存；实机验收，随下次编译生效 |
+| 2026-12-13 | 待编 | CI/脚本优化：OpenClash 版本门禁降警告+记录实际版本、make 回退简化、bt-bypass 按链计数、extroot 改 UUID 挂载、WARP debug 两项关闭（待编译验证）；Rust ci-llvm=false 保留 |
+| 2026-12-13 | 待编 | OpenClash 模板健康检查放宽：url-test interval 60→300、fallback 60→120；log-level 保持 info（连接日志供验收排障，轮转兜底） |
+| 2026-12-13 | 待编 | sysupgrade.conf 收窄为 OpenClash 四个数据子目录（防内核遮蔽）、模板显式 fake-ip-range6 + nameserver-policy + 微软连通性域名、日志容量口径分开、bt 锁龄检查、文档漂移修正 |
+| 2026-12-13 | 待编 | 护 U 盘：zram-swap 128MB（优先级 100，先于 U 盘 swapfile）+ 日志归档往日文件 gzip 压缩 |
+| 2026-12-13 | 待编 | sysctl 护栏：conntrack_max=65536、tcp time_wait=30、swappiness=10 |
+| 2026-12-13 | 待编 | OpenClash 日志轮转阈值 4MB→1MB、保留尾部 2000→1000 行（LuCI 日志页读不动大文件，日常保持可显示） |
