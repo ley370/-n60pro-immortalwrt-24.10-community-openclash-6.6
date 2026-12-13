@@ -218,9 +218,13 @@ jobs:
           # Volume gate: UBI partition 114.5MB; warn >65MB, hard fail >100MB.
           IMG=$(ls bin/targets/mediatek/filogic/*sysupgrade* 2>/dev/null | head -1)
           if [ -n "$IMG" ]; then SZ=$(stat -c%s "$IMG"); echo "sysupgrade size: $SZ bytes"; [ "$SZ" -gt 104857600 ] && { echo "ERROR: image >100MB, UBI/overlay reserve at risk"; exit 1; }; [ "$SZ" -gt 68157440 ] && echo "WARNING: image >65MB, review package growth"; fi
-          # 双内核门禁：rootfs 中 clash_meta（原版选项）与 clash_smart（diy 注入）均须在位可执行
-          for core in clash_meta clash_smart; do ls staging_dir/target-*/root-*/etc/openclash/core/$core >/dev/null 2>&1 || { echo "ERROR: $core missing in rootfs"; exit 1; }; done
-          ls -l staging_dir/target-*/root-*/etc/openclash/core/
+          # 双内核门禁：rootfs 中 clash_meta（原版选项）与 clash_smart（diy 注入）均须在位可执行。
+          # 路径修正（2026-12-13 run #19 误报）：最终 rootfs 是 build_dir/target-*/root-*
+          # （rules.mk TARGET_DIR:=$(BUILD_DIR)/root-$(BOARD)，files/ 叠加层经 prepare_rootfs
+          # 只进此处）；staging_dir/target-*/root-* 是包暂存区，只有包安装的 clash_meta，
+          # 查那里必然误报 clash_smart 缺失。
+          for core in clash_meta clash_smart; do ls build_dir/target-*/root-*/etc/openclash/core/$core >/dev/null 2>&1 || { echo "ERROR: $core missing in rootfs"; ls -l build_dir/target-*/root-*/etc/openclash/core/ 2>&1; exit 1; }; done
+          ls -l build_dir/target-*/root-*/etc/openclash/core/
           echo "status=success" >> $GITHUB_OUTPUT
           grep '^CONFIG_TARGET.*DEVICE.*=y' .config | sed -r 's/.*DEVICE_(.*)=y/\1/' > DEVICE_NAME
           [ -s DEVICE_NAME ] && echo "DEVICE_NAME=_$(cat DEVICE_NAME)" >> $GITHUB_ENV
