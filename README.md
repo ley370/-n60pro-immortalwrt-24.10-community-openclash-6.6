@@ -62,7 +62,7 @@
 | USB 打印 | p910nd 0.97 | 9100 端口共享，菜单在服务下 |
 | 无线 | mt_wifi 7.6.6.1 + LuCI | 功能在，默认关闭 |
 | 温度显示 | luci-app-temp-status 0.8.1-r1 | 状态页 CPU 温度 |
-| 维护 | ttyd、自定义命令、autoreboot、watchcat、arpbind、软件包管理 | 见“五、便利性” |
+| 维护 | ttyd、自定义命令、cron 定时重启、watchcat、静态IP自检 | 见“五、便利性” |
 | 界面 | Argon 2.4.3 + 全套中文包 | |
 
 不在本版：PassWall2 / sing-box、AdGuardHome、vnstat2、SmartDNS / MosDNS、SQM、文件浏览器、硬盘休眠与磁盘管理（NAS 功能已删）。
@@ -126,3 +126,10 @@
 | 2026-12-13 | 待编 | 护 U 盘：zram-swap 128MB（优先级 100，先于 U 盘 swapfile）+ 日志归档往日文件 gzip 压缩 |
 | 2026-12-13 | 待编 | sysctl 护栏：conntrack_max=65536、tcp time_wait=30、swappiness=10 |
 | 2026-12-13 | 待编 | OpenClash 日志轮转阈值 4MB→1MB、保留尾部 2000→1000 行（LuCI 日志页读不动大文件，日常保持可显示） |
+
+## 2026-12-13 编译层批次
+
+- 删除 arpbind、软件包管理 GUI（留命令行）、autoreboot（改 cron 周日 03:00，sleep 70 防无 RTC 循环）、ntfs3/f2fs/f2fs-tools。
+- 新增 collectd-mod-conntrack；UPnP/eqos/banip/DDNS 保留编入、出厂默认关。
+- 99 脚本防覆盖守卫（初始化标记）、孤儿配置守卫清理、静态 IP 自检 `/usr/sbin/lan-ip-audit.sh` + 自定义命令。
+- 工作流门禁：defconfig 死行报告、禁入插件硬拦、镜像体积警告/硬拦。
