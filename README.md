@@ -18,7 +18,7 @@
 | 底版 | padavanonly/immortalwrt-mt798x-6.6，分支 openwrt-24.10-6.6，上游 HEAD `c7b9308b29`（last-built-upstream-sha.txt 实记） |
 | 内核 | 6.6.133 LTS |
 | OpenClash | vernesong/OpenClash，dev 分支，0.48.020 |
-| Mihomo 内核 | MetaCubeX/mihomo v1.19.34，编译时下载注入，SHA256 `daaf78a6…b50f` |
+| Mihomo 内核 | 双核预装：Meta（原版 INCLUDE_CORE 选项，编译时下载浮动最新）+ Smart（diy 注入离线备份 clash_smart） |
 | temp-status | gSpotx2f/luci-app-temp-status（第三方，官方 feeds 无），0.7.1-r2 |
 | 其余插件 | ImmortalWrt 官方 feeds |
 
@@ -36,7 +36,7 @@
 | 界面 | LuCI，Argon 主题，简体中文，时区 Asia/Shanghai |
 | NTP | 国内服务器：ntp1.aliyun.com、ntp.tencent.com、ntp.ntsc.ac.cn、time.apple.com |
 | IPv6 | WAN6 DHCPv6 拿前缀委派（reqprefix auto），LAN RA + DHCPv6 分 /64 |
-| 代理 | OpenClash + Mihomo v1.19.34 已预装，节点须自己导入，策略组选 fallback |
+| 代理 | OpenClash + Mihomo 双核（Meta/Smart）已预装，节点须自己导入，策略组选 fallback |
 | 去广告 | adblock-fast 已启用，只开 StevenBlack、1Hosts-Lite、AdAway 三条轻量列表（列表须联网下载，首次 WAN 未通时在 LuCI 里点刷新） |
 | 通用优化 | watchcat ping 国内双目标（223.5.5.5 / 119.29.29.29，6h）；nlbwmon 缓冲与 sysctl rmem/wmem 上限 10485760；UDP conntrack 超时 30/60；BT 高位端口真实 IP 流在防火墙层 return 绕过 Mihomo（自定义防火墙脚本+watcher）；adblock-fast 下载超时 60/30、并行 4、每周四 05:04 自动更新 |
 | 软件源 | 首次启动即注释掉 `/etc/opkg/distfeeds.conf` 里的 `immortalwrt_openclash` 行（该源无二进制包，`opkg update` 每次都会 404）；其余源不变，`opkg update` 不报错 |
@@ -47,7 +47,7 @@
 
 | 功能 | 插件（版本） | 说明 |
 |---|---|---|
-| 代理 | OpenClash 0.48.020 + Mihomo v1.19.34 | 透明代理；策略组 fallback，只有节点不通才按顺序切换；国内直连、国外走代理 |
+| 代理 | OpenClash 0.48.020 + Mihomo 双核（Meta 日常 / Smart 备份） | 透明代理；策略组 fallback，只有节点不通才按顺序切换；国内直连、国外走代理 |
 | 去广告 | adblock-fast 1.2.4-r4 | DNS 层拦截；预置启用，只开 StevenBlack、1Hosts-Lite、AdAway 三条轻量列表（约 7.8MB） |
 | 硬件加速 | TurboACC-MTK + HNAT + WARP、BBR | MTK 闭源加速；HNAT 是否绕过代理须实机验证 |
 | 限速 | eqos-mtk | 轻量 QoS |
@@ -83,7 +83,8 @@
 
 便利性（已预置）：
 
-- LuCI 系统内升级保留 `/etc/openclash/`（节点、订阅、自定规则不丢）；U-Boot 直刷仍不保留。换新版内核前，先删路由器上的 `/etc/openclash/core/clash_meta`，否则旧内核会盖住新内核。
+- LuCI 系统内升级保留 OpenClash 四个数据子目录（节点、订阅、自定规则不丢），内核不保留、随固件更新；U-Boot 直刷不保留。
+- 双内核切换：日常 Meta。离线切 Smart：`cp /etc/openclash/core/clash_smart /etc/openclash/core/clash_meta` 后在 LuCI 启用 Smart（插件靠 -v 含 smart 判型，不再联网下载）；切回 Meta：`rm /etc/openclash/core/clash_meta`（删 overlay 副本露出固件内 Meta）后关闭 Smart。
 - LuCI 自定义命令三条：U盘扩容 /overlay（extroot，`/usr/bin/n60pro-extroot.sh`）、重启 OpenClash（`/etc/init.d/openclash restart`）、重启网络（`/etc/init.d/network restart`）。
 - 每周日 03:00 自动重启（LuCI 系统 > 定时重启可关）。
 
@@ -114,13 +115,14 @@
 - `.github/workflows/build.yml`：构建工作流（手动触发 + 每周日 03:00 查上游）
 - `n60-pro.config`：编译配置（目标机型 + 88 包清单）
 - `diy-part1.sh`：第三方源（OpenClash、temp-status）
-- `diy-part2.sh`：编译后处理（Rust 修复、mtwifi 默认禁用无线、p910nd 菜单移到服务、注入 Mihomo 内核）
+- `diy-part2.sh`：编译后处理（Rust 修复、mtwifi 默认禁用无线、p910nd 菜单移到服务、注入 Smart 备份内核；Meta 走原版 INCLUDE_CORE 选项）
 - `files/`：首次启动设置（99 脚本）与 extroot 脚本、升级保留清单
 | 2026-12-12 | v3 待编 | 通用优化进固件：BT 防冲垮三层（防火墙 return 绕过脚本+watcher、tracker geosite fake-ip-filter、UDP conntrack 超时 30/60）、sysctl rmem/wmem 上限 + nlbwmon 缓冲 10485760、watchcat 改国内双目标、adblock-fast 超时 60/30 并行 4 + 每周四 05:04 更新、OpenClash 模板升 v4 脱敏版；build.yml 加门禁与隐私扫描；均已实机验收，随下次编译生效 |
 | 2026-12-12 | 待编 | 日志三套保留：OpenClash log_size 16384 + 4MB 轮转归档（14 天/2GB 上限）、系统日志环形 512KB + 落盘轮转（30 天）、内核 dmesg 增量归档（30 天/512MB 上限）；归档均带 extroot 守卫，未扩容不写内置闪存；实机验收，随下次编译生效 |
 | 2026-12-13 | 待编 | CI/脚本优化：OpenClash 版本门禁降警告+记录实际版本、make 回退简化、bt-bypass 按链计数、extroot 改 UUID 挂载、WARP debug 两项关闭（待编译验证）；Rust ci-llvm=false 保留 |
 | 2026-12-13 | 待编 | OpenClash 模板健康检查放宽：url-test interval 60→300、fallback 60→120；log-level 保持 info（连接日志供验收排障，轮转兜底） |
 | 2026-12-13 | 待编 | sysupgrade.conf 收窄为 OpenClash 四个数据子目录（防内核遮蔽）、模板显式 fake-ip-range6 + nameserver-policy + 微软连通性域名、日志容量口径分开、bt 锁龄检查、文档漂移修正 |
+| 2026-12-13 | 待编 | 双内核编入：Meta 改走上游原版 INCLUDE_CORE 选项（浮动最新，不再 diy 钉版 v1.19.34 注入），Smart 内核 diy 注入为离线备份 clash_smart（约 +13MB，固件约 56MB）；build 门禁验双核在位 |
 | 2026-12-13 | 待编 | 护 U 盘：zram-swap 128MB（优先级 100，先于 U 盘 swapfile）+ 日志归档往日文件 gzip 压缩 |
 | 2026-12-13 | 待编 | sysctl 护栏：conntrack_max=65536、tcp time_wait=30、swappiness=10 |
 | 2026-12-13 | 待编 | OpenClash 日志轮转阈值 4MB→1MB、保留尾部 2000→1000 行（LuCI 日志页读不动大文件，日常保持可显示） |
