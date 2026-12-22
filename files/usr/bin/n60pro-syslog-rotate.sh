@@ -18,6 +18,23 @@ if [ "$(uci -q get system.@system[0].log_file)" != "$LOG" ]; then
   uci -q commit system
   /etc/init.d/log restart
 fi
+# 2026-12-22: system.log stopped at the 12-14 upgrade. Likely logd kept a
+# handle on the internal-overlay file after extroot mounted over it, so the
+# merged path never grows. If no logd fd points at the current $LOG inode,
+# restart log once (this script runs every 30 min, restart is then a no-op).
+if [ -f "$LOG" ]; then
+  _want=$(stat -c '%d:%i' "$LOG" 2>/dev/null)
+  _ok=0
+  for _pid in $(pidof logd 2>/dev/null); do
+    for _fd in /proc/$_pid/fd/*; do
+      [ "$(stat -L -c '%d:%i' "$_fd" 2>/dev/null)" = "$_want" ] && _ok=1
+    done
+  done
+  if [ -n "$_want" ] && [ "$_ok" = 0 ]; then
+    logger -t n60pro-syslog "logd not writing $LOG (inode mismatch), restarting log"
+    /etc/init.d/log restart
+  fi
+fi
 [ -f "$LOG" ] || exit 0
 SIZE_KB=$(($(wc -c < "$LOG") / 1024))
 if [ "$FORCE" = "1" ] || [ "$SIZE_KB" -gt "$LIMIT_KB" ]; then

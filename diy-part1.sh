@@ -11,9 +11,9 @@
 # from luci"，dev feed 虽已正常 clone 但从未被安装）。因此这里把 openclash
 # 源插到 luci 源之前（sed 锚点 ^src-git luci ），dev 0.48.020 先装先赢。
 # grep 守卫保证幂等（跑两次不重复加）。门禁验顺序，错即停编。
-# dev 浮动，不钉 commit hash（pinning a commit hash failed in B #2:
-# `git clone --branch` does not accept a 40-char hash,
-# "fatal: Remote branch <sha> not found in upstream origin").
+# 2026-12-22 钉版：dev 浮动是失控链一环（插件 0.48.022->0.48.025 未经
+# 验收自动进固件）。feeds 钉 commit 用 ^<hash> 语法（;<hash> 会被当分支名，
+# B #2 失败即此因）。钉 0.48.022 提交 14300c3，升级须改此行并重新验收。
 # The workflow then runs `./scripts/feeds update -a && ./scripts/feeds install -a`,
 # so this feed is picked up automatically.
 # Verified against upstream Makefile (luci-app-openclash/Makefile, dev 0.48.020):
@@ -22,7 +22,7 @@
 # is injected at build time by diy-part2.sh (see n60-pro.config), NOT by any
 # upstream Makefile option — there is no INCLUDE_CORE option upstream.
 if ! grep -q '^src-git openclash ' feeds.conf.default; then
-  sed -i '/^src-git luci /i src-git openclash https://github.com/vernesong/OpenClash.git;dev' feeds.conf.default || { echo "diy-part1: ERROR: failed to insert openclash feed before luci"; exit 1; }
+  sed -i '/^src-git luci /i src-git openclash https://github.com/vernesong/OpenClash.git^14300c3baf8a04971732c52c3179ddcd420f1fb7' feeds.conf.default || { echo "diy-part1: ERROR: failed to insert openclash feed before luci"; exit 1; }
 fi
 grep -q '^src-git openclash ' feeds.conf.default || { echo "diy-part1: ERROR: openclash feed missing in feeds.conf.default"; exit 1; }
 # 门禁：openclash 源必须在 luci 源之前，否则 dev 0.48.020 会被官方 0.47.156 抢先（run #8 教训）。

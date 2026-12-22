@@ -28,10 +28,19 @@ fi
 # 离线切换 Smart：cp /etc/openclash/core/clash_smart /etc/openclash/core/clash_meta
 # 后在 LuCI 启用 Smart（-v 含 smart，插件不再联网下载）；切回 Meta：
 # rm /etc/openclash/core/clash_meta（删 overlay 副本，露出 squashfs 内
-# 原版 Meta）后关闭 Smart。不钉版本，与 Meta 浮动口径一致。
-SMART_URL="https://raw.githubusercontent.com/vernesong/OpenClash/core/master/smart/clash-linux-arm64.tar.gz"
+# 原版 Meta）后关闭 Smart。2026-12-22 起钉版（见下 SMART_PIN/META_PIN）。
+# 2026-12-22 钉版：Smart=master 通道 e18b3df（alpha-smart-gdaf3ad0，
+# run #22 实测版，离线备份）；Meta=dev 通道 b39bb7f（alpha-gaf0c8cd，
+# 12-11，提交已入官方 v1.19.35，默认运行）。在线更新
+# 12-14 把内核换成 dev 通道 alpha-smart-1348c4d（55.8M 未 UPX）后 12-22
+# OOM 失控；固件只许钉版，sha256 不符直接停编，不出未验收内核。
+SMART_PIN="e18b3dfd13ae0eed92c6f0c05b6303923d1e765f"
+META_PIN="b39bb7f42777"
+SMART_SHA256="a86696431844cd414ea511691a609dbd3ab88ddc1797541a3458d3491208fbbd"
+META_SHA256="ed66f30ed928670fa260658653f33e9d701bfca342f0b8811e0a6f54a2fb2b88"
+SMART_URL="https://raw.githubusercontent.com/vernesong/OpenClash/${SMART_PIN}/master/smart/clash-linux-arm64.tar.gz"
 SMART_TGZ="/tmp/clash-smart-linux-arm64.tar.gz"
-echo "diy-part2: downloading Smart core (floating latest) ..."
+echo "diy-part2: downloading Smart core (pinned ${SMART_PIN}) ..."
 curl -fsSL --connect-timeout 30 --retry 3 -o "${SMART_TGZ}" "${SMART_URL}" || { echo "diy-part2: ERROR: Smart core download failed (${SMART_URL})"; exit 1; }
 mkdir -p files/etc/openclash/core /tmp/clash-smart-extract
 tar -xzf "${SMART_TGZ}" -C /tmp/clash-smart-extract clash || { echo "diy-part2: ERROR: Smart core untar failed"; exit 1; }
@@ -40,7 +49,10 @@ if [ ! -x files/etc/openclash/core/clash_smart ] || [ "$(stat -c %s files/etc/op
   echo "diy-part2: ERROR: clash_smart missing or suspiciously small after unpack"
   exit 1
 fi
-echo "diy-part2: Smart core injected ($(stat -c %s files/etc/openclash/core/clash_smart) bytes)"
+if [ "$(sha256sum files/etc/openclash/core/clash_smart | awk '{print $1}')" != "$SMART_SHA256" ]; then
+  echo "diy-part2: ERROR: clash_smart sha256 != pinned gdaf3ad0"; exit 1
+fi
+echo "diy-part2: Smart core injected pinned gdaf3ad0 ($(stat -c %s files/etc/openclash/core/clash_smart) bytes)"
 rm -rf "${SMART_TGZ}" /tmp/clash-smart-extract
 
 # 2026-11-18: NAS 菜单并入服务（用户要求；标准版 #5 实测：NAS 下只有硬盘休眠与 p910nd 两项）。
@@ -142,35 +154,36 @@ if [ -f "$OC_MK" ] && grep -q '\$\$CORE_ARCH' "$OC_MK"; then
 fi
 
 # === 2026-12-14 batch: dual-core default Smart + Zashboard removal ===
-# Item 2: firmware default clash_meta must be the Smart build. The plugin
-# only knows the clash_meta path and crash-loops when smart_enable=1 meets
-# a Meta clash_meta (run #20). diy now downloads BOTH cores (floating
-# latest, same URLs the plugin itself uses) and installs:
-#   clash_meta      = Smart (default, matches smart_enable=1)
-#   clash_smart     = Smart (same build, migration auto-match source)
-#   clash_meta_meta = Meta  (offline switch-back: cp clash_meta_meta
-#                            clash_meta + disable Smart in LuCI)
+# Item 2 (2026-12-22 revised): firmware default clash_meta is the Meta
+# build (stability first after the 12-22 OOM); Smart ships as offline
+# backup. LuCI buttons (n60pro-core-switch) switch between them.
+#   clash_meta      = Meta gaf0c8cd (default, smart_enable=0)
+#   clash_meta_meta = Meta gaf0c8cd (switch-back source)
+#   clash_smart     = Smart gdaf3ad0 (offline backup)
 # files/ overlay is applied after packages in prepare_rootfs, so the
 # files/ clash_meta wins over the INCLUDE_CORE package copy.
-META_URL="https://raw.githubusercontent.com/vernesong/OpenClash/core/master/meta/clash-linux-arm64.tar.gz"
+META_URL="https://raw.githubusercontent.com/vernesong/OpenClash/${META_PIN}/dev/meta/clash-linux-arm64.tar.gz"
 META_TGZ="/tmp/clash-meta-linux-arm64.tar.gz"
-echo "diy-part2: downloading Meta core (floating latest) ..."
+echo "diy-part2: downloading Meta core (pinned ${META_PIN}) ..."
 curl -fsSL --connect-timeout 30 --retry 3 -o "${META_TGZ}" "${META_URL}" || { echo "diy-part2: ERROR: Meta core download failed (${META_URL})"; exit 1; }
 mkdir -p /tmp/clash-meta-extract
 tar -xzf "${META_TGZ}" -C /tmp/clash-meta-extract clash || { echo "diy-part2: ERROR: Meta core untar failed"; exit 1; }
 install -m 0755 /tmp/clash-meta-extract/clash files/etc/openclash/core/clash_meta_meta || { echo "diy-part2: ERROR: clash_meta_meta install failed"; exit 1; }
-install -m 0755 files/etc/openclash/core/clash_smart files/etc/openclash/core/clash_meta || { echo "diy-part2: ERROR: clash_meta (Smart) install failed"; exit 1; }
+install -m 0755 files/etc/openclash/core/clash_meta_meta files/etc/openclash/core/clash_meta || { echo "diy-part2: ERROR: clash_meta (Meta) install failed"; exit 1; }
 for _core in clash_meta clash_smart clash_meta_meta; do
   if [ ! -x "files/etc/openclash/core/$_core" ] || [ "$(stat -c %s "files/etc/openclash/core/$_core")" -lt 10000000 ]; then
     echo "diy-part2: ERROR: $_core missing or suspiciously small"
     exit 1
   fi
 done
-if ! cmp -s files/etc/openclash/core/clash_meta files/etc/openclash/core/clash_smart; then
-  echo "diy-part2: ERROR: clash_meta is not the Smart build (cmp clash_smart failed)"
+if ! cmp -s files/etc/openclash/core/clash_meta files/etc/openclash/core/clash_meta_meta; then
+  echo "diy-part2: ERROR: clash_meta is not the Meta build (cmp clash_meta_meta failed)"
   exit 1
 fi
-echo "diy-part2: cores installed: clash_meta=Smart, clash_smart=Smart, clash_meta_meta=Meta"
+if [ "$(sha256sum files/etc/openclash/core/clash_meta_meta | awk '{print $1}')" != "$META_SHA256" ]; then
+  echo "diy-part2: ERROR: clash_meta_meta sha256 != pinned gaf0c8cd"; exit 1
+fi
+echo "diy-part2: cores installed pinned: clash_meta=Meta gaf0c8cd, clash_meta_meta=Meta, clash_smart=Smart gdaf3ad0"
 rm -rf "${META_TGZ}" /tmp/clash-meta-extract
 
 # Item 5 (2026-12-14 user decision): panel simplification, keep only
@@ -257,3 +270,156 @@ else:
     print('diy-part2: patched controller/openclash.lua (startlog replay)')
 PYEOF
 echo "diy-part2: plugin log page replay enabled"
+
+# === 2026-12-22 batch: no online update (user decision) ===
+# Kernel/plugin updates only via firmware. Stub the three download scripts
+# in the package source (GEO scripts untouched, GEO auto-update retained)
+# and remove the LuCI check-update entry. Anchor-checked, stop on drift.
+for _f in openclash_core.sh openclash_update.sh openclash_download_dashboard.sh; do
+  _p="$OC_PKG/root/usr/share/openclash/$_f"
+  if [ ! -f "$_p" ]; then echo "diy-part2: ERROR: $_f missing in package"; exit 1; fi
+  cat > "$_p" <<'STUBEOF'
+#!/bin/sh
+# n60pro-no-online-update (2026-12-22): kernel/plugin online update disabled,
+# update via firmware only. GEO data update is a separate script, unaffected.
+logger -t openclash "online update disabled by policy, use firmware upgrade"
+echo "Online update disabled. Use firmware upgrade."
+exit 1
+STUBEOF
+  chmod +x "$_p"
+done
+python3 - "$OC_PKG" <<'PYEOF' || exit 1
+import re, sys
+pkg = sys.argv[1]
+src = open(pkg + '/luasrc/view/openclash/status.htm', encoding='utf-8').read()
+m = re.findall(r'.*id="_one_key_update_btn".*\n', src)
+if len(m) != 1:
+    print('diy-part2: ERROR: _one_key_update_btn anchor count != 1 in status.htm:', len(m)); sys.exit(1)
+src = src.replace(m[0], '<!-- n60pro-no-online-update -->\n')
+open(pkg + '/luasrc/view/openclash/status.htm', 'w', encoding='utf-8').write(src)
+js = pkg + '/root/www/luci-static/resources/openclash/js/status.js'
+src = open(js, encoding='utf-8').read()
+for pat in [r".*one_key_update: document\.getElementById\('_one_key_update_btn'\),\n",
+            r".*var oneKeyUpdateContent =.*\n.*updates\.push\(\{element: document\.getElementById\('_one_key_update_btn'\).*\n"]:
+    m = re.findall(pat, src)
+    if len(m) != 1:
+        print('diy-part2: ERROR: status.js one-key-update anchor count != 1:', pat[:50], len(m)); sys.exit(1)
+    src = src.replace(m[0], '')
+src = '// n60pro-no-online-update (2026-12-22)\n' + src
+open(js, 'w', encoding='utf-8').write(src)
+print('diy-part2: check-update entry removed, update scripts stubbed')
+PYEOF
+# 2026-12-22 user decision, expanded: delete ALL kernel/plugin online-update
+# UI and config (GEO/Chnroute auto-update, subscription and rules update
+# stay). Removes: Version Update tab + update popup template/js, dashboard
+# update options, LightGBM auto-update/model-update options, controller
+# update routes, status-page latest-version check. Scripts already stubbed
+# above; this makes the feature unreachable from LuCI at all.
+rm -f "$OC_PKG/luasrc/view/openclash/update.htm" \
+      "$OC_PKG/luasrc/view/openclash/switch_dashboard.htm" \
+      "$OC_PKG/root/www/luci-static/resources/openclash/js/update.js"
+python3 - "$OC_PKG" <<'PYEOF' || exit 1
+import re, sys
+pkg = sys.argv[1]
+def load(rel):
+    return open(pkg + rel, encoding='utf-8').read()
+def save(rel, src):
+    open(pkg + rel, 'w', encoding='utf-8').write(src)
+def drop(rel, patterns):
+    src = load(rel)
+    for pat in patterns:
+        want = 2 if 'Check Update' in pat and 'title' in pat else 1
+        m = re.findall(pat, src, re.S)
+        if len(m) != want:
+            print('diy-part2: ERROR: anchor count != %d in %s: %s (%d)' % (want, rel, pat[:60], len(m))); sys.exit(1)
+        src = re.sub(pat, '', src, count=want, flags=re.S)
+    save(rel, src)
+    print('diy-part2: pruned', rel)
+# settings.lua: Version Update tab + panel, dashboard update options
+# (Zashboard option already removed by the panel patch above)
+drop('/luasrc/model/cbi/openclash/settings.lua', [
+    r's:tab\("version_update", translate\("Version Update"\)\)\n',
+    r'---- version update\nversion_update_panel = s:taboption\("version_update", DummyValue, "", nil\)\nversion_update_panel\.template = "openclash/update"\nversion_update_panel\.version_tab = true\n\n',
+    r'o = s:taboption\("dashboard", DummyValue, "Dashboard", translate\("Switch\(Update\) Dashboard Version"\)\)\no\.template="openclash/switch_dashboard"\no\.rawhtml = true\n\n',
+    r'o = s:taboption\("dashboard", DummyValue, "Yacd", translate\("Switch\(Update\) Yacd Version"\)\)\no\.template="openclash/switch_dashboard"\no\.rawhtml = true\n\n',
+    r'o = s:taboption\("dashboard", DummyValue, "Metacubexd", translate\("Update Metacubexd Version"\)\)\no\.template="openclash/switch_dashboard"\no\.rawhtml = true\n\n',
+])
+# client.lua: update popup template appended to overview page
+drop('/luasrc/model/cbi/openclash/client.lua', [
+    r'.*Template\("openclash/update"\).*\n',
+])
+# controller: update routes unreachable (check_core kept: read-only status)
+src = load('/luasrc/controller/openclash.lua')
+for route in ['save_corever_branch','update','last_version','opupdate','coreupdate',
+              'remove_all_core','one_key_update','one_key_update_check',
+              'core_download','version_history','addr_info','save_github_address_mod','switch_dashboard','delete_dashboard']:
+    pat = r'\tentry\(\{"admin", "services", "openclash", "' + route + r'"\}.*\n'
+    m = re.findall(pat, src)
+    if len(m) != 1:
+        print('diy-part2: ERROR: controller route anchor != 1:', route, len(m)); sys.exit(1)
+    src = re.sub(pat, '', src, count=1)
+save('/luasrc/controller/openclash.lua', src)
+print('diy-part2: pruned controller update routes')
+# status.js: popup loader, one-key handler, latest-version check
+drop('/root/www/luci-static/resources/openclash/js/status.js', [
+    r'    // The update popup is rendered by update\.htm.*?\n    \}\);\n\n(?=    var b_flush_dns_cache)',
+    r'            checkLatestVersions\(\);\n',
+    r'        function checkLatestVersions\(\) \{.*?\n        \}\n',
+    r"[^\n]*\.title = '<%:Check Update%>';\n",
+])
+# config-overwrite.lua: LightGBM auto-update + model update options
+src = load('/luasrc/model/cbi/openclash/config-overwrite.lua')
+start = src.index('o = s:taboption("smart", Flag, "lgbm_auto_update"')
+end_marker = 'o = s:taboption("smart", DummyValue, "flush_smart_cache"'
+end = src.index(end_marker)
+src = src[:start] + '-- n60pro-no-online-update: LightGBM auto-update/model update removed\n\n' + src[end:]
+save('/luasrc/model/cbi/openclash/config-overwrite.lua', src)
+print('diy-part2: pruned LightGBM update options')
+PYEOF
+for _f in "$OC_PKG/luasrc/view/openclash/update.htm" "$OC_PKG/root/www/luci-static/resources/openclash/js/update.js"; do
+  if [ -e "$_f" ]; then echo "diy-part2: ERROR: $_f still present"; exit 1; fi
+done
+echo "diy-part2: no-online-update done (GEO untouched)"
+# n60pro-core-switch (2026-12-22): LuCI visual Meta/Smart offline switch.
+# Buttons at top of Overwrite Settings > Smart Settings; backend script
+# /usr/bin/n60pro-core-switch.sh ships via files/ overlay. No network.
+python3 - "$OC_PKG" <<'PYEOF' || exit 1
+import sys
+pkg = sys.argv[1]
+rel = '/luasrc/model/cbi/openclash/config-overwrite.lua'
+src = open(pkg + rel, encoding='utf-8').read()
+anchor = 'o = s:taboption("smart", Flag, "auto_smart_switch"'
+if src.count(anchor) != 1:
+    print('diy-part2: ERROR: auto_smart_switch anchor != 1'); sys.exit(1)
+buttons = '''-- n60pro-core-switch: offline Meta/Smart kernel switch (firmware binaries)
+o = s:taboption("smart", DummyValue, "n60pro_core_current", translate("Current Core"))
+o.rawhtml = true
+o.cfgvalue = function()
+	local v = SYS.exec("/etc/openclash/core/clash_meta -v 2>/dev/null | head -n 1")
+	return "<b>" .. (v ~= "" and v or "unknown") .. "</b>"
+end
+
+o = s:taboption("smart", Button, translate("Switch to Meta Core"))
+o.description = translate("Offline switch to the firmware Meta core, Smart group off, OpenClash restarts")
+o.inputtitle = translate("Switch to Meta")
+o.inputstyle = "apply"
+o.write = function()
+	SYS.call("/usr/bin/n60pro-core-switch.sh meta >/dev/null 2>&1 &")
+	HTTP.redirect(DISP.build_url("admin", "services", "openclash"))
+end
+
+o = s:taboption("smart", Button, translate("Switch to Smart Core"))
+o.description = translate("Offline switch to the firmware Smart core, Smart group on, OpenClash restarts")
+o.inputtitle = translate("Switch to Smart")
+o.inputstyle = "apply"
+o.write = function()
+	SYS.call("/usr/bin/n60pro-core-switch.sh smart >/dev/null 2>&1 &")
+	HTTP.redirect(DISP.build_url("admin", "services", "openclash"))
+end
+
+'''
+src = src.replace(anchor, buttons + anchor, 1)
+open(pkg + rel, 'w', encoding='utf-8').write(src)
+print('diy-part2: core-switch buttons added')
+PYEOF
+echo "diy-part2: core-switch UI done"

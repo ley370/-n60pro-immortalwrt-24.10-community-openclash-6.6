@@ -123,20 +123,20 @@ jobs:
           # 与版本号，错即停编，不出旧版 OpenClash 的固件。
           test -f package/feeds/openclash/luci-app-openclash/Makefile || { echo "ERROR: luci-app-openclash not installed from openclash feed (check feeds order)"; ls package/feeds/ 2>&1; ls package/feeds/luci/ 2>&1 | grep -i openclash; exit 1; }
           OC_VER=$(sed -n 's/^PKG_VERSION:=//p' package/feeds/openclash/luci-app-openclash/Makefile | head -1)
-          echo "luci-app-openclash version: $OC_VER (verified baseline: 0.48.020)"
-          if [ "$OC_VER" != "0.48.020" ]; then echo "WARNING: OpenClash dev moved past verified 0.48.020, building $OC_VER anyway"; fi
+          echo "luci-app-openclash version: $OC_VER (pinned baseline: 0.48.022)"
+          if [ "$OC_VER" != "0.48.022" ]; then echo "ERROR: OpenClash plugin $OC_VER != pinned 0.48.022 (diy-part1 ^14300c3)"; exit 1; fi
 
       - name: Load custom configuration
         run: |
           # 2026-12-08 #10 修复：旧写法 `[ -e files ] && mv files openwrt/files` 在 openwrt/files 已存在时
           # 把 files 整个移进其内，变成 openwrt/files/files/...，叠加后镜像里出现 /files/etc/...，
           # 99 脚本不在 /etc/uci-defaults/ 下、首次启动不执行（#9 实测：脚本内容正确但路径为
-          # /files/etc/uci-defaults/99-n60pro-defaults-20261214；#8 刷后仍 6.1 同因）。
+          # /files/etc/uci-defaults/99-n60pro-defaults-20261222；#8 刷后仍 6.1 同因）。
           # 改用 cp -a 合并：目标已存在也不嵌套，源目录内容直接并入。
           mkdir -p openwrt/files
           [ -e files ] && cp -a files/. openwrt/files/
           # 门禁：99 脚本必须在正确位置，且不得出现嵌套 files/files，否则直接失败，不出坏固件。
-          test -f openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261214 || { echo "ERROR: 99-n60pro-defaults-20261214 missing in openwrt/files"; find openwrt/files -maxdepth 3 | head -30; exit 1; }
+          test -f openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261222 || { echo "ERROR: 99-n60pro-defaults-20261222 missing in openwrt/files"; find openwrt/files -maxdepth 3 | head -30; exit 1; }
           test ! -e openwrt/files/files || { echo "ERROR: nested openwrt/files/files detected"; exit 1; }
           # Gates (2026-12-14 batch): sysctl.d guardrails, route-audit,
           # extroot script, fstab self-heal in the versioned 99 script.
@@ -144,30 +144,30 @@ jobs:
           chmod +x openwrt/files/usr/sbin/route-audit.sh openwrt/files/usr/bin/n60pro-extroot.sh
           test -x openwrt/files/usr/sbin/route-audit.sh || { echo "ERROR: route-audit.sh missing"; exit 1; }
           test -x openwrt/files/usr/bin/n60pro-extroot.sh || { echo "ERROR: n60pro-extroot.sh missing"; exit 1; }
-          grep -q 'n60pro-extroot-selfheal' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261214 || { echo "ERROR: extroot fstab self-heal missing in 99 script"; exit 1; }
+          grep -q 'n60pro-extroot-selfheal' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261222 || { echo "ERROR: extroot fstab self-heal missing in 99 script"; exit 1; }
           grep -q 'upper-old-' openwrt/files/usr/bin/n60pro-extroot.sh || { echo "ERROR: extroot archive rework missing"; exit 1; }
-          grep -q 'n60pro-core-match' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261214 || { echo "ERROR: core auto-match missing in 99 script"; exit 1; }
-          grep -q 'anti-ad.net/domains.txt' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261214 || { echo "ERROR: anti-AD list missing in 99 script"; exit 1; }
-          grep -q 'doh-onlydomains.txt' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261214 || { echo "ERROR: Hagezi DoH list missing in 99 script"; exit 1; }
-          grep -q 'canary_domains_mozilla' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261214 || { echo "ERROR: adblock canary missing in 99 script"; exit 1; }
+          grep -q 'n60pro-core-match' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261222 || { echo "ERROR: core auto-match missing in 99 script"; exit 1; }
+          grep -q 'anti-ad.net/domains.txt' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261222 || { echo "ERROR: anti-AD list missing in 99 script"; exit 1; }
+          grep -q 'doh-onlydomains.txt' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261222 || { echo "ERROR: Hagezi DoH list missing in 99 script"; exit 1; }
+          grep -q 'canary_domains_mozilla' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261222 || { echo "ERROR: adblock canary missing in 99 script"; exit 1; }
           # Gate (2026-12-12): generic tuning must be in the image.
           test -f openwrt/files/etc/sysctl.d/99-n60pro.conf || { echo "ERROR: sysctl.d guardrails missing in openwrt/files"; exit 1; }
           grep -q '^net.netfilter.nf_conntrack_udp_timeout=30' openwrt/files/etc/sysctl.d/99-n60pro.conf || { echo "ERROR: UDP conntrack timeout tuning missing"; exit 1; }
           grep -q '^net.core.rmem_max=10485760' openwrt/files/etc/sysctl.d/99-n60pro.conf || { echo "ERROR: rmem_max tuning missing"; exit 1; }
-          grep -q '223.5.5.5 119.29.29.29' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261214 || { echo "ERROR: watchcat domestic targets missing in 99 script"; exit 1; }
-          grep -q 'netlink_buffer_size' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261214 || { echo "ERROR: nlbwmon buffer preset missing in 99 script"; exit 1; }
+          grep -q '223.5.5.5 119.29.29.29' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261222 || { echo "ERROR: watchcat domestic targets missing in 99 script"; exit 1; }
+          grep -q 'netlink_buffer_size' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261222 || { echo "ERROR: nlbwmon buffer preset missing in 99 script"; exit 1; }
           chmod +x openwrt/files/usr/bin/n60pro-syslog-rotate.sh openwrt/files/usr/bin/n60pro-dmesg-archive.sh
           test -x openwrt/files/usr/bin/n60pro-syslog-rotate.sh || { echo "ERROR: syslog rotate script missing"; exit 1; }
           test -x openwrt/files/usr/bin/n60pro-dmesg-archive.sh || { echo "ERROR: dmesg archive script missing"; exit 1; }
-          grep -q "log_size='512'" openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261214 || { echo "ERROR: system log ring preset missing in 99 script"; exit 1; }
+          grep -q "log_size='512'" openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261222 || { echo "ERROR: system log ring preset missing in 99 script"; exit 1; }
           chmod +x openwrt/files/etc/openclash/custom/log_rotate.sh
           test -x openwrt/files/etc/openclash/custom/log_rotate.sh || { echo "ERROR: openclash log rotate script missing"; exit 1; }
-          grep -q "log_size='16384'" openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261214 || { echo "ERROR: openclash log_size preset missing in 99 script"; exit 1; }
+          grep -q "log_size='16384'" openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261222 || { echo "ERROR: openclash log_size preset missing in 99 script"; exit 1; }
           chmod +x openwrt/files/etc/openclash/custom/openclash_custom_firewall_rules.sh
           test -x openwrt/files/etc/openclash/custom/openclash_custom_firewall_rules.sh || { echo "ERROR: bt-bypass custom firewall script missing"; exit 1; }
           grep -q 'bt-bypass-v6-udp' openwrt/files/etc/openclash/custom/openclash_custom_firewall_rules.sh || { echo "ERROR: bt-bypass rules incomplete"; exit 1; }
           grep -q 'geosite:category-public-tracker' openwrt/files/etc/openclash/config/openclash-n60pro-template.yaml || { echo "ERROR: tracker fake-ip-filter missing in template"; exit 1; }
-          grep -q 'download_timeout' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261214 || { echo "ERROR: adblock-fast timeout preset missing in 99 script"; exit 1; }
+          grep -q 'download_timeout' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261222 || { echo "ERROR: adblock-fast timeout preset missing in 99 script"; exit 1; }
           # Privacy gate: no UUID-shaped credentials in shipped files.
           if grep -R -E '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' openwrt/files/etc/openclash/ >/dev/null 2>&1; then echo "ERROR: UUID-shaped credential found in openclash files"; exit 1; fi
           # 门禁（v3, 2026-12-09）：一键 extroot 脚本必须在位且可执行，否则
@@ -195,7 +195,23 @@ jobs:
           # files/etc/openclash/core/clash_smart 且可执行；Meta 内核由原版
           # INCLUDE_CORE 选项在包编译时下载装入 rootfs，编译后另验（见 Compile 步）。
           for core in clash_meta clash_smart clash_meta_meta; do test -x files/etc/openclash/core/$core || { echo "ERROR: $core missing or not executable in openwrt/files/etc/openclash/core"; ls -l files/etc/openclash/core/ 2>&1; exit 1; }; done
-          cmp -s files/etc/openclash/core/clash_meta files/etc/openclash/core/clash_smart || { echo "ERROR: clash_meta is not the Smart build"; exit 1; }
+          cmp -s files/etc/openclash/core/clash_meta files/etc/openclash/core/clash_meta_meta || { echo "ERROR: clash_meta is not the Meta build"; exit 1; }
+          # Gates (2026-12-22 stability batch): pinned cores, no online
+          # update entry/scripts, RSS guard present. GEO scripts untouched.
+          echo "ed66f30ed928670fa260658653f33e9d701bfca342f0b8811e0a6f54a2fb2b88  files/etc/openclash/core/clash_meta" | sha256sum -c - || { echo "ERROR: clash_meta != pinned Meta gaf0c8cd"; exit 1; }
+          echo "a86696431844cd414ea511691a609dbd3ab88ddc1797541a3458d3491208fbbd  files/etc/openclash/core/clash_smart" | sha256sum -c - || { echo "ERROR: clash_smart != pinned Smart gdaf3ad0"; exit 1; }
+          for f in openclash_core.sh openclash_update.sh openclash_download_dashboard.sh; do grep -q 'n60pro-no-online-update' feeds/openclash/luci-app-openclash/root/usr/share/openclash/$f || { echo "ERROR: $f not stubbed"; exit 1; }; done
+          if grep -q '_one_key_update_btn' feeds/openclash/luci-app-openclash/luasrc/view/openclash/status.htm feeds/openclash/luci-app-openclash/root/www/luci-static/resources/openclash/js/status.js; then echo "ERROR: check-update entry still present"; exit 1; fi
+          chmod +x files/usr/bin/n60pro-clash-guard.sh
+          test -x files/usr/bin/n60pro-clash-guard.sh || { echo "ERROR: clash RSS guard missing"; exit 1; }
+          grep -q 'n60pro-clash-guard.sh' files/etc/uci-defaults/99-n60pro-defaults-20261222 || { echo "ERROR: guard cron missing in 99 script"; exit 1; }
+          grep -q 'delete openclash.config.release_branch' files/etc/uci-defaults/99-n60pro-defaults-20261222 || { echo "ERROR: online-update config deletion missing in 99 script"; exit 1; }
+          if grep -q 'version_update' feeds/openclash/luci-app-openclash/luasrc/model/cbi/openclash/settings.lua; then echo "ERROR: Version Update tab still present"; exit 1; fi
+          test ! -e feeds/openclash/luci-app-openclash/luasrc/view/openclash/update.htm || { echo "ERROR: update.htm still present"; exit 1; }
+          test ! -e feeds/openclash/luci-app-openclash/root/www/luci-static/resources/openclash/js/update.js || { echo "ERROR: update.js still present"; exit 1; }
+          grep -q 'geo_auto_update' feeds/openclash/luci-app-openclash/luasrc/model/cbi/openclash/settings.lua || { echo "ERROR: GEO auto-update UI wrongly removed"; exit 1; }
+          grep -q 'n60pro-core-switch' feeds/openclash/luci-app-openclash/luasrc/model/cbi/openclash/config-overwrite.lua || { echo "ERROR: core-switch UI missing"; exit 1; }
+          test -x files/usr/bin/n60pro-core-switch.sh || { echo "ERROR: core-switch script missing/not executable"; exit 1; }
 
           # Gates (2026-12-13 batch): dead-line report + forbidden packages.
           cp .config /tmp/n60-input.config

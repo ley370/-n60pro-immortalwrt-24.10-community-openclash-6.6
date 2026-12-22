@@ -1,5 +1,5 @@
 #!/bin/sh
-# 99-n60pro-defaults-20261214 - first-boot settings (versioned name
+# 99-n60pro-defaults-20261222 - first-boot settings (versioned name
 # since 2026-12-14: an extroot upper whiteout of the old fixed name hid
 # the new script on run #20, so each batch bumps the date suffix) for the N60 Pro custom build
 # Runs once on first boot, then deletes itself.
@@ -122,20 +122,63 @@ fi
 # END n60pro-extroot-selfheal
 
 # BEGIN n60pro-core-match
-# Core/smart_enable auto-match (2026-12-14, run #20 incident): firmware now
-# ships clash_meta=Smart + clash_smart + clash_meta_meta, but a kept overlay
-# may still shadow clash_meta with a Meta build while smart_enable=1, which
-# makes the plugin crash-loop. If Smart is enabled and clash_meta is not a
-# Smart build, copy clash_smart over it before OpenClash starts.
+# Core guard (2026-12-22, OOM incident): firmware cores are pinned
+# (Meta gaf0c8cd default / Smart gdaf3ad0 backup, diy-part2 pins). Any other clash_meta
+# in the extroot upper (e.g. dev-channel alpha-smart-1348c4d written by the
+# online updater on 12-14) is replaced with the pinned build matching
+# smart_enable. Kernel/plugin online update is disabled by policy; GEO
+# data auto-update stays on (user decision 2026-12-22).
 _n60_core_dir="${N60PRO_CORE_DIR:-/etc/openclash/core}"
-if [ "$(uci -q get openclash.config.smart_enable 2>/dev/null)" = '1' ] && [ -x "$_n60_core_dir/clash_smart" ]; then
-  if ! "$_n60_core_dir/clash_meta" -v 2>/dev/null | grep -qi 'smart'; then
-    cp "$_n60_core_dir/clash_smart" "$_n60_core_dir/clash_meta.new" && \
-    chmod +x "$_n60_core_dir/clash_meta.new" && \
-    mv "$_n60_core_dir/clash_meta.new" "$_n60_core_dir/clash_meta" && \
-    logger -t n60pro-defaults "core auto-match: smart_enable=1 but clash_meta was not Smart; clash_smart copied over clash_meta"
-  fi
+_n60_smart_sha="a86696431844cd414ea511691a609dbd3ab88ddc1797541a3458d3491208fbbd"
+_n60_meta_sha="ed66f30ed928670fa260658653f33e9d701bfca342f0b8811e0a6f54a2fb2b88"
+if [ "$(uci -q get openclash.config.smart_enable 2>/dev/null)" = '1' ]; then
+  _n60_want="$_n60_smart_sha"; _n60_src="$_n60_core_dir/clash_smart"
+else
+  _n60_want="$_n60_meta_sha"; _n60_src="$_n60_core_dir/clash_meta_meta"
 fi
+_n60_cur=$(sha256sum "$_n60_core_dir/clash_meta" 2>/dev/null | awk '{print $1}')
+if [ -n "$_n60_cur" ] && [ "$_n60_cur" != "$_n60_want" ] && [ -x "$_n60_src" ]; then
+  cp "$_n60_src" "$_n60_core_dir/clash_meta.new" && \
+  chmod +x "$_n60_core_dir/clash_meta.new" && \
+  mv "$_n60_core_dir/clash_meta.new" "$_n60_core_dir/clash_meta" && \
+  logger -t n60pro-defaults "core guard: clash_meta sha256 $_n60_cur != pinned, restored from $_n60_src"
+fi
+if [ -f /etc/config/openclash ]; then
+  # One-time migration (2026-12-22 batch): default to Meta core after the
+  # Smart OOM incident; Smart stays available via LuCI core-switch buttons.
+  uci -q set openclash.config.smart_enable='0'
+  uci -q set openclash.config.auto_smart_switch='0'
+  uci -q set openclash.config.core_type='Meta'
+  uci -q set openclash.config.smart_tolerance='150'
+  # online-update config deleted (2026-12-22): no release branch, no
+  # kernel/plugin/LightGBM auto-update options; GEO options below stay.
+  uci -q delete openclash.config.release_branch
+  uci -q delete openclash.config.auto_update
+  uci -q delete openclash.config.update
+  uci -q delete openclash.config.lgbm_auto_update
+  uci -q delete openclash.config.lgbm_update_interval
+  uci -q delete openclash.config.lgbm_custom_url
+  uci -q set openclash.config.geo_auto_update='1'
+  uci -q set openclash.config.geoip_auto_update='1'
+  uci -q set openclash.config.geosite_auto_update='1'
+  uci -q set openclash.config.geoasn_auto_update='1'
+  uci -q set openclash.config.chnr_auto_update='1'
+  uci -q commit openclash
+fi
+# RSS guard cron (idempotent): restart/stop OpenClash before OOM thrashing
+# can drag the whole router down. See /usr/bin/n60pro-clash-guard.sh.
+grep -q 'n60pro-clash-guard.sh' /etc/crontabs/root 2>/dev/null || \
+  echo '*/2 * * * * /usr/bin/n60pro-clash-guard.sh' >> /etc/crontabs/root
+# Smart history state cap: a 32MB cache.db was a co-suspect on 12-22.
+# Archive oversized history dbs on migration so Smart relearns clean;
+# the archive stays on extroot for forensics, delete manually when sure.
+for _n60_db in /etc/openclash/history/*.db; do
+  [ -f "$_n60_db" ] || continue
+  if [ "$(wc -c < "$_n60_db")" -gt 16777216 ]; then
+    mv "$_n60_db" "$_n60_db.bak-$(date +%Y%m%d)" && \
+    logger -t n60pro-defaults "history db archived (>16MB): $_n60_db"
+  fi
+done
 # Panel simplification (2026-12-14 user decision): Zashboard removed from
 # firmware, only Metacubexd ships; repoint a kept default_dashboard.
 if [ "$(uci -q get openclash.config.default_dashboard 2>/dev/null)" = 'zashboard' ]; then
