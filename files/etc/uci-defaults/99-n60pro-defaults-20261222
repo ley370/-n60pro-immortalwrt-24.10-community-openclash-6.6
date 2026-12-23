@@ -128,21 +128,10 @@ fi
 # online updater on 12-14) is replaced with the pinned build matching
 # smart_enable. Kernel/plugin online update is disabled by policy; GEO
 # data auto-update stays on (user decision 2026-12-22).
-_n60_core_dir="${N60PRO_CORE_DIR:-/etc/openclash/core}"
-_n60_smart_sha="a86696431844cd414ea511691a609dbd3ab88ddc1797541a3458d3491208fbbd"
-_n60_meta_sha="ed66f30ed928670fa260658653f33e9d701bfca342f0b8811e0a6f54a2fb2b88"
-if [ "$(uci -q get openclash.config.smart_enable 2>/dev/null)" = '1' ]; then
-  _n60_want="$_n60_smart_sha"; _n60_src="$_n60_core_dir/clash_smart"
-else
-  _n60_want="$_n60_meta_sha"; _n60_src="$_n60_core_dir/clash_meta_meta"
-fi
-_n60_cur=$(sha256sum "$_n60_core_dir/clash_meta" 2>/dev/null | awk '{print $1}')
-if [ -n "$_n60_cur" ] && [ "$_n60_cur" != "$_n60_want" ] && [ -x "$_n60_src" ]; then
-  cp "$_n60_src" "$_n60_core_dir/clash_meta.new" && \
-  chmod +x "$_n60_core_dir/clash_meta.new" && \
-  mv "$_n60_core_dir/clash_meta.new" "$_n60_core_dir/clash_meta" && \
-  logger -t n60pro-defaults "core guard: clash_meta sha256 $_n60_cur != pinned, restored from $_n60_src"
-fi
+# Migration MUST run before the core guard below: the guard picks the
+# pinned core by smart_enable, so UCI must already say Meta (0) or the
+# guard would restore the Smart build and leave UCI/binary mismatched
+# (fixed 2026-12-23, run #24 review).
 if [ -f /etc/config/openclash ]; then
   # One-time migration (2026-12-22 batch): default to Meta core after the
   # Smart OOM incident; Smart stays available via LuCI core-switch buttons.
@@ -164,6 +153,21 @@ if [ -f /etc/config/openclash ]; then
   uci -q set openclash.config.geoasn_auto_update='1'
   uci -q set openclash.config.chnr_auto_update='1'
   uci -q commit openclash
+fi
+_n60_core_dir="${N60PRO_CORE_DIR:-/etc/openclash/core}"
+_n60_smart_sha="a86696431844cd414ea511691a609dbd3ab88ddc1797541a3458d3491208fbbd"
+_n60_meta_sha="ed66f30ed928670fa260658653f33e9d701bfca342f0b8811e0a6f54a2fb2b88"
+if [ "$(uci -q get openclash.config.smart_enable 2>/dev/null)" = '1' ]; then
+  _n60_want="$_n60_smart_sha"; _n60_src="$_n60_core_dir/clash_smart"
+else
+  _n60_want="$_n60_meta_sha"; _n60_src="$_n60_core_dir/clash_meta_meta"
+fi
+_n60_cur=$(sha256sum "$_n60_core_dir/clash_meta" 2>/dev/null | awk '{print $1}')
+if [ -n "$_n60_cur" ] && [ "$_n60_cur" != "$_n60_want" ] && [ -x "$_n60_src" ]; then
+  cp "$_n60_src" "$_n60_core_dir/clash_meta.new" && \
+  chmod +x "$_n60_core_dir/clash_meta.new" && \
+  mv "$_n60_core_dir/clash_meta.new" "$_n60_core_dir/clash_meta" && \
+  logger -t n60pro-defaults "core guard: clash_meta sha256 $_n60_cur != pinned, restored from $_n60_src"
 fi
 # RSS guard cron (idempotent): restart/stop OpenClash before OOM thrashing
 # can drag the whole router down. See /usr/bin/n60pro-clash-guard.sh.

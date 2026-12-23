@@ -147,6 +147,9 @@ jobs:
           grep -q 'n60pro-extroot-selfheal' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261222 || { echo "ERROR: extroot fstab self-heal missing in 99 script"; exit 1; }
           grep -q 'upper-old-' openwrt/files/usr/bin/n60pro-extroot.sh || { echo "ERROR: extroot archive rework missing"; exit 1; }
           grep -q 'n60pro-core-match' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261222 || { echo "ERROR: core auto-match missing in 99 script"; exit 1; }
+          # Gate (2026-12-23): UCI migration to Meta must precede the core guard,
+          # else the guard restores Smart while UCI says Meta (run #24 review).
+          _mig=$(grep -n "smart_enable='0'" openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261222 | head -1 | cut -d: -f1); _grd=$(grep -n '_n60_want=' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261222 | head -1 | cut -d: -f1); [ -n "$_mig" ] && [ -n "$_grd" ] && [ "$_mig" -lt "$_grd" ] || { echo "ERROR: 99 migration order wrong (mig=$_mig guard=$_grd)"; exit 1; }
           grep -q 'anti-ad.net/domains.txt' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261222 || { echo "ERROR: anti-AD list missing in 99 script"; exit 1; }
           grep -q 'doh-onlydomains.txt' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261222 || { echo "ERROR: Hagezi DoH list missing in 99 script"; exit 1; }
           grep -q 'canary_domains_mozilla' openwrt/files/etc/uci-defaults/99-n60pro-defaults-20261222 || { echo "ERROR: adblock canary missing in 99 script"; exit 1; }
