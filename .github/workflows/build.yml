@@ -212,6 +212,7 @@ jobs:
           if grep -q 'version_update' feeds/openclash/luci-app-openclash/luasrc/model/cbi/openclash/settings.lua; then echo "ERROR: Version Update tab still present"; exit 1; fi
           test ! -e feeds/openclash/luci-app-openclash/luasrc/view/openclash/update.htm || { echo "ERROR: update.htm still present"; exit 1; }
           test ! -e feeds/openclash/luci-app-openclash/root/www/luci-static/resources/openclash/js/update.js || { echo "ERROR: update.js still present"; exit 1; }
+          _cl=feeds/openclash/luci-app-openclash/luasrc/model/cbi/openclash/client.lua; test "$(wc -c < $_cl)" -gt 200 || { echo "ERROR: client.lua damaged/empty (run25 blank-status regression)"; exit 1; }; grep -q 'openclash/status' $_cl || { echo "ERROR: client.lua status mount missing"; exit 1; }; if grep -q 'openclash/update' $_cl; then echo "ERROR: client.lua update popup still present"; exit 1; fi
           grep -q 'geo_auto_update' feeds/openclash/luci-app-openclash/luasrc/model/cbi/openclash/settings.lua || { echo "ERROR: GEO auto-update UI wrongly removed"; exit 1; }
           grep -q 'n60pro-core-switch' feeds/openclash/luci-app-openclash/luasrc/model/cbi/openclash/config-overwrite.lua || { echo "ERROR: core-switch UI missing"; exit 1; }
           test -x files/usr/bin/n60pro-core-switch.sh || { echo "ERROR: core-switch script missing/not executable"; exit 1; }

@@ -345,9 +345,16 @@ drop('/luasrc/model/cbi/openclash/settings.lua', [
     r'o = s:taboption\("dashboard", DummyValue, "Metacubexd", translate\("Update Metacubexd Version"\)\)\no\.template="openclash/switch_dashboard"\no\.rawhtml = true\n\n',
 ])
 # client.lua: update popup template appended to overview page
+# NOTE: [^\n]* anchors only; drop() runs with re.S, a bare .* here
+# greedily swallowed the whole file in run #25 (0-byte client.lua,
+# blank status page). Gate below asserts the status mount survives.
 drop('/luasrc/model/cbi/openclash/client.lua', [
-    r'.*Template\("openclash/update"\).*\n',
+    r'[^\n]*Template\("openclash/update"\)[^\n]*\n',
 ])
+_src = load('/luasrc/model/cbi/openclash/client.lua')
+if len(_src) < 200 or 'openclash/status' not in _src:
+    print('diy-part2: ERROR: client.lua damaged after prune, len=%d' % len(_src)); sys.exit(1)
+print('diy-part2: client.lua intact, len=%d' % len(_src))
 # controller: update routes unreachable (check_core kept: read-only status)
 src = load('/luasrc/controller/openclash.lua')
 for route in ['save_corever_branch','update','last_version','opupdate','coreupdate',
