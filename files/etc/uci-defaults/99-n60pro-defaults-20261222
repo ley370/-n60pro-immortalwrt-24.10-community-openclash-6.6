@@ -169,10 +169,16 @@ if [ -n "$_n60_cur" ] && [ "$_n60_cur" != "$_n60_want" ] && [ -x "$_n60_src" ]; 
   mv "$_n60_core_dir/clash_meta.new" "$_n60_core_dir/clash_meta" && \
   logger -t n60pro-defaults "core guard: clash_meta sha256 $_n60_cur != pinned, restored from $_n60_src"
 fi
-# RSS guard cron (idempotent): restart/stop OpenClash before OOM thrashing
-# can drag the whole router down. See /usr/bin/n60pro-clash-guard.sh.
-grep -q 'n60pro-clash-guard.sh' /etc/crontabs/root 2>/dev/null || \
+# RSS guard v2.2 cron (idempotent, each line checked separately so a kept
+# */2 line from an older firmware does not block the weekly report line):
+# restart/stop OpenClash before OOM thrashing can drag the whole router
+# down; spike snapshots + weekly report land in /overlay/n60pro-guard/.
+# See /usr/bin/n60pro-clash-guard.sh.
+mkdir -p /overlay/n60pro-guard
+grep -qE '^\*/2 \* \* \* \* /usr/bin/n60pro-clash-guard\.sh$' /etc/crontabs/root 2>/dev/null || \
   echo '*/2 * * * * /usr/bin/n60pro-clash-guard.sh' >> /etc/crontabs/root
+grep -q 'n60pro-clash-guard.sh report' /etc/crontabs/root 2>/dev/null || \
+  echo '0 9 * * 1 /usr/bin/n60pro-clash-guard.sh report >> /overlay/n60pro-guard/weekly.log 2>&1' >> /etc/crontabs/root
 # Smart history state cap: a 32MB cache.db was a co-suspect on 12-22.
 # Archive oversized history dbs on migration so Smart relearns clean;
 # the archive stays on extroot for forensics, delete manually when sure.

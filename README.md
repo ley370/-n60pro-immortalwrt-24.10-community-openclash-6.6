@@ -15,7 +15,7 @@
 ### 代理
 
 - **OpenClash**（钉版 0.48.022）：Mihomo 双内核钉版（Meta `alpha-gaf0c8cd` 为默认、Smart `alpha-smart-gdaf3ad0` 为离线备份，sha256 门禁），可离线切换；控制面板为 Metacubexd
-- **更新策略**：内核/插件在线更新已删除（无版本更新页/检查更新入口/自动更新配置，更新脚本为桩、相关配置项迁移时删除），只走固件编译更新；GEO/Chnroute 分流数据保留自动更新。覆写设置 → Smart 设置页可离线切换 Meta/Smart 内核（固件双核，切换自动重启 OpenClash，失败自动回滚）。clash 内存守卫每 2 分钟检查，RSS 超 175MiB 重启 OpenClash、1 小时内再超则停 OpenClash 保整机
+- **更新策略**：内核/插件在线更新已删除（无版本更新页/检查更新入口/自动更新配置，更新脚本为桩、相关配置项迁移时删除），只走固件编译更新；GEO/Chnroute 分流数据保留自动更新。覆写设置 → Smart 设置页可离线切换 Meta/Smart 内核（固件双核，切换自动重启 OpenClash，失败自动回滚）。clash 内存守卫 v2.2 每 2 分钟采样检查，RSS 超 175MiB 重启 OpenClash（最多 3 次/小时），仅 MemAvailable 低于 60MiB 或重启配额耗尽才停 OpenClash 保整机，clash 缺席且 OpenClash 启用时自愈拉起；RSS 达 150MiB 或连接数 2 分钟激增 1000 条时自动快照归因（源 IP/目标端口 Top10）到 `/overlay/n60pro-guard/snapshots.log`，每周一 09:00 生成周报到同目录 `weekly.log`
 - 预置脱敏配置模板（`/etc/openclash/config/`）：Fake-IP DNS、域名嗅探、私有段与国内直连、境外走代理、Tracker/PT 直连、高端口直连的分流规则，填入自有节点即可使用
 - BT 绕过：防火墙层将高端口真实 IP 流量在进入 Mihomo 前放行直连（IPv4/IPv6），BT 下载不占用代理内核
 
