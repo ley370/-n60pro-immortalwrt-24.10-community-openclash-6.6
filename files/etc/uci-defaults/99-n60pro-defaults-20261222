@@ -196,6 +196,26 @@ if [ "$(uci -q get openclash.config.default_dashboard 2>/dev/null)" = 'zashboard
   uci -q commit openclash
   logger -t n60pro-defaults "default_dashboard repointed zashboard -> metacubexd (Zashboard removed)"
 fi
+# Panel update-check removal persistence (2026-12-27 user decision): the
+# live panel is the Nuxt build in upper (downloaded via external-ui-url),
+# shadowing the package Vite panel. Patched Nuxt chunks ship in firmware
+# files/ overlay; drop unpatched upper copies (direct upper path, no
+# whiteout) so firmware chunks show, and strip external-ui-url so the
+# core never re-downloads an unpatched panel.
+for _n60_chunk in DiKsooDI.js CIw4O0-c.js; do
+  _n60_upper="/overlay/upper/usr/share/openclash/ui/metacubexd/_nuxt/$_n60_chunk"
+  if [ -f "$_n60_upper" ] && ! grep -q 'n60pro-no-update-prompt' "$_n60_upper"; then
+    rm -f "$_n60_upper"
+    logger -t n60pro-defaults "unpatched upper panel chunk removed: $_n60_chunk"
+  fi
+done
+for _n60_yaml in /etc/openclash/*.yaml /etc/openclash/config/*.yaml; do
+  [ -f "$_n60_yaml" ] || continue
+  if grep -q '^external-ui-url:' "$_n60_yaml"; then
+    sed -i '/^external-ui-url:/d' "$_n60_yaml"
+    logger -t n60pro-defaults "external-ui-url stripped: $_n60_yaml"
+  fi
+done
 # END n60pro-core-match
 
 # Factory guard: defaults below run only before first initialization.
