@@ -274,6 +274,10 @@ jobs:
           # Panel gate (2026-12-14): Zashboard must be absent, Metacubexd present.
           if ls -d build_dir/target-*/root-*/usr/share/openclash/ui/zashboard >/dev/null 2>&1; then echo "ERROR: zashboard UI still in rootfs"; exit 1; fi
           ls -d build_dir/target-*/root-*/usr/share/openclash/ui/metacubexd >/dev/null 2>&1 || { echo "ERROR: metacubexd UI missing in rootfs"; exit 1; }
+          # Upgrade-prompt gate (2026-12-27): no SW, patched bundle marker present.
+          if ls build_dir/target-*/root-*/usr/share/openclash/ui/metacubexd/sw.js >/dev/null 2>&1; then echo "ERROR: metacubexd sw.js still in rootfs"; exit 1; fi
+          grep -lq 'n60pro-no-update-prompt' build_dir/target-*/root-*/usr/share/openclash/ui/metacubexd/assets/index-*.js || { echo "ERROR: metacubexd update-check patch missing in rootfs"; exit 1; }
+          if grep -lq 'MetaCubeX/mihomo' build_dir/target-*/root-*/usr/share/openclash/ui/metacubexd/assets/index-*.js; then echo "ERROR: metacubexd update-check URL still in rootfs"; exit 1; fi
           echo "status=success" >> $GITHUB_OUTPUT
           grep '^CONFIG_TARGET.*DEVICE.*=y' .config | sed -r 's/.*DEVICE_(.*)=y/\1/' > DEVICE_NAME
           [ -s DEVICE_NAME ] && echo "DEVICE_NAME=_$(cat DEVICE_NAME)" >> $GITHUB_ENV

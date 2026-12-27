@@ -245,6 +245,75 @@ if [ -e "$OC_PKG/root/usr/share/openclash/ui/zashboard" ]; then
 fi
 echo "diy-part2: Zashboard removed, Metacubexd only"
 
+# Item 10 (2026-12-27 user decision): Metacubexd upgrade prompts off.
+# Kernel/panel updates only via firmware pinning, so the panel's GitHub
+# release check (blue dot + changelog popup) is noise. The two check
+# functions are removed outright (replaced by constant stubs, no GitHub
+# request, no repo URL left in either shipped index bundle); call sites
+# and UI stay untouched so panel behaviour is otherwise identical. Also drop the PWA service worker: precache revisions are null
+# (URL-keyed), so a patched bundle under the same hashed name could be
+# served stale from cache; without SW the panel always loads fresh from
+# the router and cannot get stuck on a cached shell. Anchor-checked,
+# any drift stops the build instead of shipping a broken panel.
+python3 - "$OC_PKG" <<'PYEOF'
+import glob, os, sys
+pkg = sys.argv[1]
+ui = pkg + '/root/usr/share/openclash/ui/metacubexd'
+# 1) index.html: remove SW registration script tag (anchor count == 1)
+idx = ui + '/index.html'
+src = open(idx, encoding='utf-8').read()
+tag = '<script id="vite-plugin-pwa:register-sw" src="./registerSW.js"></script>'
+if 'n60pro-no-update-prompt' not in src:
+    if src.count(tag) != 1:
+        print('diy-part2: ERROR: registerSW tag anchor count != 1 in index.html'); sys.exit(1)
+    src = src.replace(tag, '<!-- n60pro-no-update-prompt: service worker removed -->')
+    open(idx, 'w', encoding='utf-8').write(src)
+    print('diy-part2: patched metacubexd index.html (no SW)')
+# 2) drop SW files so no stale precache can be registered
+for f in glob.glob(ui + '/sw.js') + glob.glob(ui + '/workbox-*.js') + glob.glob(ui + '/registerSW.js'):
+    os.remove(f); print('diy-part2: removed', os.path.basename(f))
+# 3) force update-check result to false in every index bundle that
+#    contains the GitHub release check (active + duplicate bundle)
+patterns = [
+    # active bundle: panel + kernel check functions -> constant stubs
+    ('jI=async e=>{const t="https://api.github.com/repos/MetaCubeX/metacubexd",{tag_name:n}=await Js.get(`${t}/releases/latest`).json();return n!==e}',
+     'jI=async e=>!1'),
+    ('HI=async e=>{const t="https://api.github.com/repos/MetaCubeX/mihomo",n=/(alpha|beta|meta)-?(\\w+)/.exec(e);if(!n)return!1;const i=async c=>{const{assets:u}=await Js.get(`${t}${c}`).json();return!u.some(({name:h})=>h.includes(a))},o=n[1],a=n[2];return o==="meta"?await i("/releases/latest"):o==="alpha"?await i("/releases/tags/Prerelease-Alpha"):!1}',
+     'HI=async e=>!1'),
+    # duplicate bundle: same functions, changelog-returning shape
+    ('db=async e=>{let{tag_name:t,body:n}=await Qb().get(`repos/MetaCubeX/metacubexd/releases/latest`).json();return{isUpdateAvailable:t!==e,changelog:n}}',
+     'db=async e=>({isUpdateAvailable:!1,changelog:""})'),
+    ('fb=async e=>{let t=Qb(),n=/(alpha|beta|meta)-?(\\w+)/.exec(e);if(!n)return{isUpdateAvailable:!1};let r=async e=>{let{assets:n,body:r}=await t.get(`repos/MetaCubeX/mihomo/${e}`).json();return{isUpdateAvailable:!n.some(({name:e})=>e.includes(a)),changelog:r}},i=n[1],a=n[2];return i===`meta`?await r(`releases/latest`):i===`alpha`?await r(`releases/tags/Prerelease-Alpha`):{isUpdateAvailable:!1}}',
+     'fb=async e=>({isUpdateAvailable:!1,changelog:""})'),
+]
+patched = 0
+for path in sorted(glob.glob(ui + '/assets/index-*.js')):
+    src = open(path, encoding='utf-8').read()
+    if 'n60pro-no-update-prompt' in src:
+        patched += 1
+        continue
+    if 'MetaCubeX/metacubexd' not in src:
+        continue
+    hits = [(o, n) for o, n in patterns if src.count(o) == 1]
+    if len(hits) != 2:
+        print('diy-part2: ERROR: update-check anchors != 2 in', path, [o for o, _ in hits]); sys.exit(1)
+    for old, new in hits:
+        src = src.replace(old, new)
+    if 'MetaCubeX/metacubexd' in src or 'MetaCubeX/mihomo' in src:
+        print('diy-part2: ERROR: update-check URL remains in', path); sys.exit(1)
+    src = '/*n60pro-no-update-prompt*/' + src
+    open(path, 'w', encoding='utf-8').write(src)
+    patched += 1
+    print('diy-part2: patched update check in', os.path.basename(path))
+if patched == 0:
+    print('diy-part2: ERROR: no metacubexd bundle patched'); sys.exit(1)
+PYEOF
+if [ -e "$OC_PKG/root/usr/share/openclash/ui/metacubexd/sw.js" ]; then
+  echo "diy-part2: ERROR: metacubexd sw.js still present"
+  exit 1
+fi
+echo "diy-part2: Metacubexd upgrade prompt disabled, SW removed"
+
 # Item 9 (2026-12-14 user decision): plugin log page replay. Upstream
 # controller returns FINISHED on page-load probe unless a start script is
 # running, and clears the start log after a watched run, so the LuCI
