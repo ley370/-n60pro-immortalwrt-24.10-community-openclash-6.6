@@ -216,6 +216,17 @@ for _n60_yaml in /etc/openclash/*.yaml /etc/openclash/config/*.yaml; do
     logger -t n60pro-defaults "external-ui-url stripped: $_n60_yaml"
   fi
 done
+# Reload rate-limit persistence (2026-12-30): firmware init.d/openclash
+# carries n60pro-reload-rate-limit; an upper copy (2026-12-30 hot patch or
+# stale pre-patch restore) would shadow it, so drop upper copies and let
+# the firmware script win. Backup file removed too (rollback = firmware).
+for _n60_init in /overlay/upper/etc/init.d/openclash \
+                 /overlay/upper/etc/init.d/openclash.bak-20261230-reload-limit; do
+  if [ -f "$_n60_init" ]; then
+    rm -f "$_n60_init"
+    logger -t n60pro-defaults "upper openclash init removed (reload rate limit in firmware): $_n60_init"
+  fi
+done
 # END n60pro-core-match
 
 # Factory guard: defaults below run only before first initialization.

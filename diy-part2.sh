@@ -499,3 +499,54 @@ open(pkg + rel, 'w', encoding='utf-8').write(src)
 print('diy-part2: core-switch buttons added')
 PYEOF
 echo "diy-part2: core-switch UI done"
+
+# === 2026-12-30: firewall reload rate limit (user decision) ===
+# Incident 2026-12-30 17:35-18:34: IPv6 prefix went stale, then OpenClash
+# firewall reload looped ~51 times at ~76s period (procd lock queue).
+# Upstream brake (MAX_RELOAD=10 within 300s, counted from the log) never
+# trips on a slow loop and log rotation erases the count. Add a state-file
+# limiter to the firewall branch only: skip if last reload <120s ago or
+# already 3 reloads within 30min. manual/dns-switch/revert/restore exempt.
+# Hot-patched and verified on the router 2026-12-30 19:46 (first reload
+# allowed, second skipped By Rate Limit, core PID unchanged); this bakes
+# the same logic into firmware. Anchor-checked, stop on drift.
+OC_INIT="$OC_PKG/root/etc/init.d/openclash"
+if [ ! -f "$OC_INIT" ]; then
+  echo "diy-part2: ERROR: openclash init script missing ($OC_INIT)"
+  exit 1
+fi
+python3 - "$OC_INIT" <<'PYEOF' || exit 1
+import sys
+path = sys.argv[1]
+src = open(path, encoding='utf-8').read()
+if 'n60pro-reload-rate-limit' in src:
+    print('diy-part2: reload rate limit already patched, skip')
+    sys.exit(0)
+anchor = '      NOW_TS=$(date +%s)\n'
+if src.count(anchor) != 1:
+    print('diy-part2: ERROR: NOW_TS anchor count != 1 in init.d/openclash:', src.count(anchor))
+    sys.exit(1)
+snippet = '''       # n60pro-reload-rate-limit (2026-12-30): state-file based, manual exempt
+       OC_RELOAD_STATE="/tmp/openclash_reload.state"
+       OC_RELOAD_COUNT_30M=0
+       OC_RELOAD_LAST_TS=0
+       if [ -f "$OC_RELOAD_STATE" ]; then
+          while read -r OC_TS; do
+             case "$OC_TS" in ''|*[!0-9]*) continue ;; esac
+             [ $((NOW_TS - OC_TS)) -le 1800 ] && OC_RELOAD_COUNT_30M=$((OC_RELOAD_COUNT_30M + 1))
+             [ "$OC_TS" -gt "$OC_RELOAD_LAST_TS" ] && OC_RELOAD_LAST_TS=$OC_TS
+          done < "$OC_RELOAD_STATE"
+       fi
+       if { [ "$OC_RELOAD_LAST_TS" -gt 0 ] && [ $((NOW_TS - OC_RELOAD_LAST_TS)) -lt 120 ]; } || [ "$OC_RELOAD_COUNT_30M" -ge 3 ]; then
+          LOG_OUT "Skip Reload OpenClash Firewall Rules By Rate Limit (last=$OC_RELOAD_LAST_TS count30m=$OC_RELOAD_COUNT_30M)..."
+          exit 0
+       fi
+       { [ -f "$OC_RELOAD_STATE" ] && awk -v now="$NOW_TS" '$1 ~ /^[0-9]+$/ && now - $1 <= 1800' "$OC_RELOAD_STATE"; echo "$NOW_TS"; } > "$OC_RELOAD_STATE.tmp" && mv "$OC_RELOAD_STATE.tmp" "$OC_RELOAD_STATE"
+'''
+src = src.replace(anchor, anchor + snippet, 1)
+open(path, 'w', encoding='utf-8').write(src)
+print('diy-part2: patched init.d/openclash (reload rate limit)')
+PYEOF
+sh -n "$OC_INIT" || { echo "diy-part2: ERROR: patched init.d/openclash syntax check failed"; exit 1; }
+grep -q 'n60pro-reload-rate-limit' "$OC_INIT" || { echo "diy-part2: ERROR: reload rate limit marker missing after patch"; exit 1; }
+echo "diy-part2: firewall reload rate limit done"

@@ -228,6 +228,12 @@ jobs:
           grep -q 'geo_auto_update' feeds/openclash/luci-app-openclash/luasrc/model/cbi/openclash/settings.lua || { echo "ERROR: GEO auto-update UI wrongly removed"; exit 1; }
           grep -q 'n60pro-core-switch' feeds/openclash/luci-app-openclash/luasrc/model/cbi/openclash/config-overwrite.lua || { echo "ERROR: core-switch UI missing"; exit 1; }
           test -x files/usr/bin/n60pro-core-switch.sh || { echo "ERROR: core-switch script missing/not executable"; exit 1; }
+          # Gates (2026-12-30 reload loop): state-file rate limit must be in
+          # the packaged init script and syntactically valid; 99 must drop
+          # upper init copies so they cannot shadow the firmware script.
+          grep -q 'n60pro-reload-rate-limit' feeds/openclash/luci-app-openclash/root/etc/init.d/openclash || { echo "ERROR: reload rate limit missing in init.d/openclash"; exit 1; }
+          sh -n feeds/openclash/luci-app-openclash/root/etc/init.d/openclash || { echo "ERROR: patched init.d/openclash syntax invalid"; exit 1; }
+          grep -q 'upper openclash init removed' files/etc/uci-defaults/99-n60pro-defaults-20261222 || { echo "ERROR: upper init cleanup missing in 99 script"; exit 1; }
 
           # Gates (2026-12-13 batch): dead-line report + forbidden packages.
           cp .config /tmp/n60-input.config
