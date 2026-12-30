@@ -1,7 +1,7 @@
 #!/bin/sh
-# n60pro-clash-guard v2.2 (2026-12-24): stable-operation guard, 512MB RAM.
+# n60pro-clash-guard v2.3 (2026-12-30): RSS threshold 175->192MiB: stable-operation guard, 512MB RAM.
 # v2.1 logic unchanged:
-# - RSS >= 175MiB: restart OpenClash, max 3 restarts/hour.
+# - RSS >= 192MiB: restart OpenClash, max 3 restarts/hour.
 # - Stop only if MemAvailable < 60MiB, or restart quota exhausted.
 # - clash absent but openclash enable=1: self-heal start (counts in quota).
 #   Manual LuCI off sets enable=0, so manual stop is respected.
@@ -14,7 +14,7 @@
 # - report mode: weekly summary of samples/guard actions/snapshots.
 # Cron: */2 * * * * /usr/bin/n60pro-clash-guard.sh
 #       0 9 * * 1 /usr/bin/n60pro-clash-guard.sh report >> /overlay/n60pro-guard/weekly.log 2>&1
-THRESH_KB="${N60PRO_GUARD_THRESH_KB:-179200}"
+THRESH_KB="${N60PRO_GUARD_THRESH_KB:-196608}"
 MEM_CRITICAL_KB="${N60PRO_GUARD_MEM_CRITICAL_KB:-61440}"
 MAX_RESTARTS="${N60PRO_GUARD_MAX_RESTARTS:-3}"
 STATE="${N60PRO_GUARD_STATE:-/tmp/n60pro-clash-guard.state}"
@@ -66,9 +66,9 @@ report() {
   echo "=== n60pro guard weekly report $(date '+%F %T') ==="
   if [ -f "$HIST" ]; then
     awk '{n++; rss=$4; sub(/rss_kb=/,"",rss); ma=$5; sub(/memavail_kb=/,"",ma); ct=$6; sub(/conntrack=/,"",ct); pid=$3; sub(/pid=/,"",pid);
-      if(rss+0>maxrss)maxrss=rss+0; if(rss+0>=179200)over++; if(pid=="none")none++; pids[pid]=1;
+      if(rss+0>maxrss)maxrss=rss+0; if(rss+0>=196608)over++; if(pid=="none")none++; pids[pid]=1;
       if(minma==""||ma+0<minma)minma=ma+0; if(ct+0>maxct)maxct=ct+0}
-      END{d=0; for(k in pids)d++; printf "samples=%d max_rss_kb=%d over175=%d pid_none=%d distinct_pid=%d min_memavail_kb=%d max_conntrack=%d\n", n, maxrss, over, none, d, minma, maxct}' "$HIST"
+      END{d=0; for(k in pids)d++; printf "samples=%d max_rss_kb=%d over192=%d pid_none=%d distinct_pid=%d min_memavail_kb=%d max_conntrack=%d\n", n, maxrss, over, none, d, minma, maxct}' "$HIST"
     echo "window: $(head -n 1 "$HIST" | cut -d' ' -f1-2) .. $(tail -n 1 "$HIST" | cut -d' ' -f1-2)"
   else
     echo "no sample history: $HIST"

@@ -169,7 +169,7 @@ if [ -n "$_n60_cur" ] && [ "$_n60_cur" != "$_n60_want" ] && [ -x "$_n60_src" ]; 
   mv "$_n60_core_dir/clash_meta.new" "$_n60_core_dir/clash_meta" && \
   logger -t n60pro-defaults "core guard: clash_meta sha256 $_n60_cur != pinned, restored from $_n60_src"
 fi
-# RSS guard v2.2 cron (idempotent, each line checked separately so a kept
+# RSS guard v2.3 cron (idempotent, each line checked separately so a kept
 # */2 line from an older firmware does not block the weekly report line):
 # restart/stop OpenClash before OOM thrashing can drag the whole router
 # down; spike snapshots + weekly report land in /overlay/n60pro-guard/.
@@ -227,6 +227,13 @@ for _n60_init in /overlay/upper/etc/init.d/openclash \
     logger -t n60pro-defaults "upper openclash init removed (reload rate limit in firmware): $_n60_init"
   fi
 done
+# Guard v2.3 persistence (2026-12-30): firmware guard carries the 192MiB
+# RSS threshold; an upper copy (2026-12-30 hot patch) would shadow it, so
+# drop the upper copy and let the firmware script win.
+if [ -f /overlay/upper/usr/bin/n60pro-clash-guard.sh ]; then
+  rm -f /overlay/upper/usr/bin/n60pro-clash-guard.sh
+  logger -t n60pro-defaults "upper clash guard removed (v2.3 192MiB in firmware)"
+fi
 # END n60pro-core-match
 
 # Factory guard: defaults below run only before first initialization.
